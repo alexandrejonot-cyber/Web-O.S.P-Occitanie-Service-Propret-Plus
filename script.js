@@ -560,16 +560,7 @@ async function calculerEligibilite() {
 // ==========================================
 // 📢 BANNER PUBLICITAIRE ROTATIF DYNAMIQUE
 // ==========================================
-const currentMonthBanner = new Date().getMonth();
-let maxBannerDiscount = 10;
-if (currentMonthBanner === 4 || currentMonthBanner === 5 || currentMonthBanner === 7 || currentMonthBanner === 8) {
-    maxBannerDiscount = 30;
-} else if (currentMonthBanner === 2 || currentMonthBanner === 3 || currentMonthBanner === 9 || currentMonthBanner === 10 || currentMonthBanner === 11 || currentMonthBanner === 0) {
-    maxBannerDiscount = 25;
-}
-
-const MES_PUBLICITES = [
-    { text: `<span class="badge-promo-top">VENTE FLASH</span> <strong>JUSQU'À -${maxBannerDiscount}% DE REMISE !</strong> <em>(Cliquez ici)</em>`, action: "document.getElementById('section-promo').scrollIntoView({behavior: 'smooth'});" },
+const PUBS_SERVICES = [
     { text: '🛋️ <strong>NETTOYAGE CANAPÉS & TEXTILES</strong> : ➡️ <em>Cliquez pour faire votre estimation</em>', action: "openQuote('shampouinage')" },
     { text: '🏢 <strong>LOCAUX & BUREAUX</strong> : Dès 5h du matin ➡️ <em>Cliquez pour faire votre estimation</em>', action: "openQuote('bureaux')" },
     { text: '🪟 <strong>VITRERIE PRO</strong> : Fenêtres, baies, vérandas ➡️ <em>Cliquez pour faire votre estimation</em>', action: "openQuote('vitrerie')" },
@@ -584,21 +575,48 @@ const MES_PUBLICITES = [
 const DELAI_ROTATION = 15000; 
 let indexPubActuelle = 0;
 
-function lancerPanneauPub() {
-    const promoBanner = document.getElementById('promo-banner');
-    if (!promoBanner || MES_PUBLICITES.length === 0) return;
-
-    function setPub(index) {
-        promoBanner.innerHTML = MES_PUBLICITES[index].text;
-        promoBanner.setAttribute('onclick', MES_PUBLICITES[index].action);
+function getListePubsActives() {
+    const aUnePromoEnCours = Array.isArray(window.evenementsActifs) && window.evenementsActifs.length > 0;
+    if (!aUnePromoEnCours) {
+        return PUBS_SERVICES; // Hors période promo : AUCUNE pub Vente Flash
     }
 
-    setPub(0);
+    const isBF = window.evenementsActifs.some(e => e.nom.includes('Black Friday'));
+    const currentMonthBanner = (typeof getSimulatedDate === 'function' ? getSimulatedDate() : new Date()).getMonth();
+    let maxBannerDiscount = 10;
+    if (isBF) {
+        maxBannerDiscount = 25;
+    } else if (currentMonthBanner === 4 || currentMonthBanner === 5 || currentMonthBanner === 7 || currentMonthBanner === 8) {
+        maxBannerDiscount = 30;
+    } else if (currentMonthBanner === 2 || currentMonthBanner === 3 || currentMonthBanner === 9 || currentMonthBanner === 10 || currentMonthBanner === 11 || currentMonthBanner === 0) {
+        maxBannerDiscount = 25;
+    }
 
-    if (MES_PUBLICITES.length === 1) return;
+    const pubPromo = {
+        text: `<span class="badge-promo-top">VENTE FLASH</span> <strong>JUSQU'À -${maxBannerDiscount}% DE REMISE !</strong> <em>(Cliquez ici)</em>`,
+        action: "document.getElementById('section-promo').scrollIntoView({behavior: 'smooth'});"
+    };
+
+    return [pubPromo, ...PUBS_SERVICES];
+}
+
+function lancerPanneauPub() {
+    const promoBanner = document.getElementById('promo-banner');
+    if (!promoBanner) return;
+
+    function setPub(index) {
+        const liste = getListePubsActives();
+        const item = liste[index % liste.length];
+        promoBanner.innerHTML = item.text;
+        promoBanner.setAttribute('onclick', item.action);
+    }
+
+    // Petit délai pour laisser le calendrier de index.html s'initialiser
+    setTimeout(() => setPub(0), 200);
 
     setInterval(() => {
-        indexPubActuelle = (indexPubActuelle + 1) % MES_PUBLICITES.length;
+        const liste = getListePubsActives();
+        indexPubActuelle = (indexPubActuelle + 1) % liste.length;
         promoBanner.style.opacity = 0;
         
         setTimeout(() => {
@@ -735,63 +753,6 @@ function applyPromoCodeDevis() {
 }
 
 window.holidayPromoActive = false;
-
-function getEaster(year) {
-    let a = year % 19, b = Math.floor(year / 100), c = year % 100;
-    let d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
-    let g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
-    let i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7;
-    let m = Math.floor((a + 11 * h + 22 * l) / 451);
-    let month = Math.floor((h + l - 7 * m + 114) / 31);
-    let day = ((h + l - 7 * m + 114) % 31) + 1;
-    return new Date(year, month - 1, day);
-}
-
-function getMobileHolidays(year) {
-    const easter = getEaster(year);
-    const addDays = (date, days) => {
-        let d = new Date(date); d.setDate(d.getDate() + days);
-        return String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    };
-    return [ addDays(easter, 1), addDays(easter, 39), addDays(easter, 50) ];
-}
-
-function checkHolidays() {
-    const today = getSimulatedDate();
-    const todayDate = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    const currentYear = today.getFullYear();
-
-    const fixedHolidays = ['01-01', '05-01', '05-08', '07-14', '08-15', '11-01', '11-11', '12-25'];
-    const mobileHolidays = getMobileHolidays(currentYear);
-    const testDates = ['06-01', '06-02', '06-03'];
-    const allHolidaysStr = fixedHolidays.concat(mobileHolidays).concat(testDates);
-
-    let isPromoActive = false;
-
-    for (let dateStr of allHolidaysStr) {
-        const parts = dateStr.split('-');
-        const month = parseInt(parts[0], 10) - 1;
-        const day = parseInt(parts[1], 10);
-        
-        const holidayDate = new Date(currentYear, month, day);
-        const endDate = new Date(holidayDate);
-        endDate.setDate(endDate.getDate() + 15);
-
-        if (todayDate >= holidayDate && todayDate <= endDate) {
-            isPromoActive = true;
-            break; 
-        }
-    }
-
-    const banner = document.getElementById('promo-banner');
-    if (isPromoActive) {
-        window.holidayPromoActive = true;
-    } else { 
-        window.holidayPromoActive = false; 
-    }
-    if (banner) banner.style.display = 'flex';
-}
-window.addEventListener('DOMContentLoaded', checkHolidays);
 
 function toggleCompanyField() {
     const isEntreprise = document.querySelector('input[name="statut"][value="Entreprise"]')?.checked;
@@ -2616,14 +2577,16 @@ function calculatePrice() {
     let totalDiscountAmount = 0;
     let conflict10 = false;
 
+    const isBlackFriday = Array.isArray(window.evenementsActifs) && window.evenementsActifs.some(e => e.nom.includes('Black Friday'));
     let vedetteServiceId = null;
     let vedetteDiscount = 0;
-    let resteDiscount = window.holidayPromoActive ? 0.10 : 0; 
+    let resteDiscount = window.holidayPromoActive ? (isBlackFriday ? 0.25 : 0.10) : 0; 
 
     // Détection du mois en cours pour le Service Vedette dans calculatePrice()
     if (window.holidayPromoActive) {
         const currentMonth = getSimulatedDate().getMonth();
-        if (currentMonth === 5) { vedetteServiceId = 'vehicule'; vedetteDiscount = 0.30; } 
+        if (isBlackFriday) { vedetteServiceId = null; vedetteDiscount = 0.25; }
+        else if (currentMonth === 5) { vedetteServiceId = 'vehicule'; vedetteDiscount = 0.30; } 
         else if (currentMonth === 4) { vedetteServiceId = 'shampouinage'; vedetteDiscount = 0.30; } 
         else if (currentMonth === 7 || currentMonth === 8) { vedetteServiceId = 'bureaux'; vedetteDiscount = 0.30; } 
         else if (currentMonth === 2 || currentMonth === 3) { vedetteServiceId = 'vitrerie'; vedetteDiscount = 0.25; } 
@@ -2671,7 +2634,7 @@ function calculatePrice() {
             total -= totalDiscountAmount;
 
             if (appliedClientDiscount > 0) discountText += `<div class="price-discount-text">✓ Code VIP Fidélité (-${appliedClientDiscount * 100}%)</div>`;
-            if (resteDiscount > 0) discountText += `<div class="price-discount-text">✓ Offre Jour Férié (-10%)</div>`;
+            if (resteDiscount > 0) discountText += `<div class="price-discount-text">✓ ${isBlackFriday ? 'Offre Black Friday (-25%)' : 'Offre Jour Férié (-10%)'}</div>`;
             if (appliedPromoDevis > 0) discountText += `<div class="price-discount-text">✓ Code Promo (-${appliedPromoDevis * 100}%)</div>`;
         }
     }
@@ -3954,10 +3917,11 @@ async function submitInteractiveForm() {
                 }
             }
             
+            const isBlackFridayEmail = Array.isArray(window.evenementsActifs) && window.evenementsActifs.some(e => e.nom.includes('Black Friday'));
             let conflict10 = false;
             let finalPromoDevis = window.promoDiscountDevis;
             let finalClientDiscount = window.clientDiscount;
-            let resteDiscountEmail = window.holidayPromoActive ? 0.10 : 0;
+            let resteDiscountEmail = window.holidayPromoActive ? (isBlackFridayEmail ? 0.25 : 0.10) : 0;
 
             let countEmail10 = 0;
             if (finalPromoDevis === 0.10) countEmail10++;
@@ -3965,27 +3929,31 @@ async function submitInteractiveForm() {
             if (resteDiscountEmail === 0.10) countEmail10++;
             if (countEmail10 >= 2) { finalPromoDevis = 0; conflict10 = true; }
 
-            if (finalClientDiscount > 0) recap += `🎁 Remise Client VIP Fidélité (${finalClientDiscount * 100}\%) active via Code :${window.activeClientCode}\n`;
+            if (finalClientDiscount > 0) recap += `🎁 Remise Client VIP Fidélité (${finalClientDiscount * 100}%) active via Code : ${window.activeClientCode}\n`;
             if (finalPromoDevis > 0) recap += `🎁 Code Promo de validation (${finalPromoDevis * 100}%) appliqué avec le code : ${window.activePromoCodeDevis}\n`;
             
             if (window.holidayPromoActive) {
-                const currentMonth = getSimulatedDate().getMonth();
-                let vedetteServiceId = null;
-                let vedetteDiscount = 0;
-                let nomOperation = "PROPRETÉ";
-
-                if (currentMonth === 5) { vedetteServiceId = 'vehicule'; vedetteDiscount = 0.30; nomOperation = "ÉTÉ"; }
-                else if (currentMonth === 4) { vedetteServiceId = 'shampouinage'; vedetteDiscount = 0.30; nomOperation = "PRINTEMPS"; }
-                else if (currentMonth === 7 || currentMonth === 8) { vedetteServiceId = 'bureaux'; vedetteDiscount = 0.30; nomOperation = "RENTRÉE"; }
-                else if (currentMonth === 2 || currentMonth === 3) { vedetteServiceId = 'vitrerie'; vedetteDiscount = 0.25; nomOperation = "PRINTEMPS"; }
-                else if (currentMonth === 9 || currentMonth === 10) { vedetteServiceId = 'sepulture'; vedetteDiscount = 0.25; nomOperation = "TOUSSAINT"; }
-                else if (currentMonth === 11 || currentMonth === 0) { vedetteServiceId = 'shampouinage'; vedetteDiscount = 0.25; nomOperation = "NOËL"; }
-
-                if (vedetteServiceId && activeServices.includes(vedetteServiceId)) {
-                    recap += `🎁 OPÉRATION EXCLUSIVE ${nomOperation} : Remise Vedette (-${vedetteDiscount * 100}%) appliquée.\n`;
-                    recap += `🎁 OPÉRATION SPÉCIALE ${nomOperation} : Remise globale (-10%) appliquée sur le reste.\n`;
+                if (isBlackFridayEmail) {
+                    recap += `🎁 OPÉRATION BLACK FRIDAY : Remise exceptionnelle (-25%) appliquée sur tous les services.\n`;
                 } else {
-                    recap += `🎁 OPÉRATION SPÉCIALE ${nomOperation} : Remise globale (-10%) appliquée.\n`;
+                    const currentMonth = getSimulatedDate().getMonth();
+                    let vedetteServiceId = null;
+                    let vedetteDiscount = 0;
+                    let nomOperation = "PROPRETÉ";
+
+                    if (currentMonth === 5) { vedetteServiceId = 'vehicule'; vedetteDiscount = 0.30; nomOperation = "ÉTÉ"; }
+                    else if (currentMonth === 4) { vedetteServiceId = 'shampouinage'; vedetteDiscount = 0.30; nomOperation = "PRINTEMPS"; }
+                    else if (currentMonth === 7 || currentMonth === 8) { vedetteServiceId = 'bureaux'; vedetteDiscount = 0.30; nomOperation = "RENTRÉE"; }
+                    else if (currentMonth === 2 || currentMonth === 3) { vedetteServiceId = 'vitrerie'; vedetteDiscount = 0.25; nomOperation = "PRINTEMPS"; }
+                    else if (currentMonth === 9 || currentMonth === 10) { vedetteServiceId = 'sepulture'; vedetteDiscount = 0.25; nomOperation = "TOUSSAINT"; }
+                    else if (currentMonth === 11 || currentMonth === 0) { vedetteServiceId = 'shampouinage'; vedetteDiscount = 0.25; nomOperation = "NOËL"; }
+
+                    if (vedetteServiceId && activeServices.includes(vedetteServiceId)) {
+                        recap += `🎁 OPÉRATION EXCLUSIVE ${nomOperation} : Remise Vedette (-${vedetteDiscount * 100}%) appliquée.\n`;
+                        recap += `🎁 OPÉRATION SPÉCIALE ${nomOperation} : Remise globale (-10%) appliquée sur le reste.\n`;
+                    } else {
+                        recap += `🎁 OPÉRATION SPÉCIALE ${nomOperation} : Remise globale (-10%) appliquée.\n`;
+                    }
                 }
             }
 
@@ -4038,7 +4006,7 @@ async function submitInteractiveForm() {
             if (window.activeClientCode || window.activePromoCodeDevis) {
                 let codeUti = window.activeClientCode || window.activePromoCodeDevis;
                 pendingClientCodeAlert = {
-                    alerte_message: `⚠️ ALERTE IMPORTANTE :\n\nLe code de remise "${codeUti}" vient d'être utilisé par ${form.nom.value}${form.prenom.value} (Email : ${form.email.value}, Tél : ${form.telephone ? form.telephone.value : "Non renseigné"}).\n\nSi ce code est à usage unique, n'oubliez pas d'ajouter la mention "-FIN" à côté du code dans votre fichier codes.js.`,
+                    alerte_message: `⚠️ ALERTE IMPORTANTE :\n\nLe code de remise "${codeUti}" vient d'être utilisé par ${form.nom.value} ${form.prenom.value} (Email : ${form.email.value}, Tél : ${form.telephone ? form.telephone.value : "Non renseigné"}).\n\nSi ce code est à usage unique, n'oubliez pas d'ajouter la mention "-FIN" à côté du code dans votre fichier codes.js.`,
                     code_utilise: codeUti
                 };
             } else {
@@ -4050,7 +4018,7 @@ async function submitInteractiveForm() {
             let textBtnEdit = langKey === 'vi' ? "⬅️ Sửa" : (langKey === 'en' ? "⬅️ Edit" : "⬅️ Modifier");
             let textBtnConfirm = langKey === 'vi' ? "✅ Xác nhận và Gửi" : (langKey === 'en' ? "✅ Confirm and Send" : "✅ Confirmer et Envoyer");
 
-            let previewText = `👤 VOS COORDONNÉES :\nNom : ${form.nom.value}${form.prenom.value}\nEmail : ${form.email.value}\nTéléphone : ${form.telephone ? form.telephone.value : "Non renseigné"}\nAdresse : ${form.adresse.value},${form.ville.value}\n\n`;
+            let previewText = `👤 VOS COORDONNÉES :\nNom : ${form.nom.value} ${form.prenom.value}\nEmail : ${form.email.value}\nTéléphone : ${form.telephone ? form.telephone.value : "Non renseigné"}\nAdresse : ${form.adresse.value}, ${form.ville.value}\n\n`;
             previewText += recap;
 
             let previewContainer = document.getElementById('quotePreviewContainer');
@@ -4527,6 +4495,7 @@ function executeFloorClone(sourceLevelId, newNames) {
     calculatePrice();
     updateLevelSummaries();
 }
+
 // ==========================================
 // 🤝 GESTION DE L'ESPACE PARTENAIRES B2B
 // ==========================================
@@ -4713,12 +4682,14 @@ function renderCart() {
     
     // Retrouver les pourcentages de promo actifs
     const currentMonth = getSimulatedDate().getMonth();
+    const isBlackFridayCart = Array.isArray(window.evenementsActifs) && window.evenementsActifs.some(e => e.nom.includes('Black Friday'));
     let vedetteServiceId = null;
     let vedetteDiscount = 0;
-    let resteDiscount = window.holidayPromoActive ? 0.10 : 0;
+    let resteDiscount = window.holidayPromoActive ? (isBlackFridayCart ? 0.25 : 0.10) : 0;
     
     if (window.holidayPromoActive) {
-        if (currentMonth === 5) { vedetteServiceId = 'vehicule'; vedetteDiscount = 0.30; } 
+        if (isBlackFridayCart) { vedetteServiceId = null; vedetteDiscount = 0.25; }
+        else if (currentMonth === 5) { vedetteServiceId = 'vehicule'; vedetteDiscount = 0.30; } 
         else if (currentMonth === 4) { vedetteServiceId = 'shampouinage'; vedetteDiscount = 0.30; } 
         else if (currentMonth === 7 || currentMonth === 8) { vedetteServiceId = 'bureaux'; vedetteDiscount = 0.30; }
         else if (currentMonth === 2 || currentMonth === 3) { vedetteServiceId = 'vitrerie'; vedetteDiscount = 0.25; } 
@@ -4779,7 +4750,7 @@ function renderCart() {
             if (promoAmount > 0) {
                 let tags = [];
                 if (appliedClientDiscount > 0) tags.push(`VIP`);
-                if (resteDiscount > 0) tags.push(`Férié`);
+                if (resteDiscount > 0) tags.push(isBlackFridayCart ? `Black Friday` : `Férié`);
                 if (appliedPromoDevis > 0) tags.push(`Code`);
                 promoText = tags.join(' + ') + ` (-${promoAmount*100}%)`;
             }

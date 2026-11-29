@@ -631,6 +631,10 @@
             let toussaintDeb = new Date(annee, 9, 31, 19, 0, 0, 0);
             let toussaintFin = new Date(annee, 10, 4, 10, 30, 0, 0); 
 
+            let blackFriday = getNthDay(annee, 10, 5, 4); // 4e vendredi de novembre
+            let bfDeb = new Date(blackFriday); bfDeb.setDate(bfDeb.getDate() - 1); bfDeb.setHours(19, 0, 0, 0);
+            let bfFin = new Date(blackFriday); bfFin.setDate(bfFin.getDate() + 3); bfFin.setHours(10, 30, 0, 0);
+
             return [
                 { nom: "le Nouvel An", dateDebutExacte: nouvelAnDeb, dateFinExacte: nouvelAnFin, image: "jour-de-l-an.png" }, 
                 { nom: "l'Offre d'Hiver", dateDebutExacte: hiverDeb, dateFinExacte: hiverFin, image: "solde.png" }, 
@@ -648,6 +652,7 @@
                 { nom: "la Rentrée", dateDebutExacte: rentreeDeb, dateFinExacte: rentreeFin, image: "rentree-des-classes.png" },
                 { nom: "Halloween", date: new Date(annee, 9, 30), image: "halloween.png", dureePromo: 1 }, 
                 { nom: "la Toussaint", dateDebutExacte: toussaintDeb, dateFinExacte: toussaintFin, image: "toussaint.png" }, 
+                { nom: "le Black Friday", dateDebutExacte: bfDeb, dateFinExacte: bfFin, image: "black-friday.png" }, 
                 { nom: "Noël", dateDebutExacte: noelDeb, dateFinExacte: noelFin, image: "noel.png" } 
             ];
         }
@@ -701,11 +706,14 @@
             }
 
             window.evenementsActifs = evenementsActifs;
+            const isBlackFriday = evenementsActifs.some(e => e.nom.includes('Black Friday'));
 
-            // Calcul de la promotion la plus élevée selon le mois en cours
+            // Calcul de la promotion la plus élevée selon l'événement / le mois en cours
             let maxDiscount = 10;
             const currentMonthMini = todayDateObj.getMonth();
-            if (currentMonthMini === 4 || currentMonthMini === 5 || currentMonthMini === 7 || currentMonthMini === 8) {
+            if (isBlackFriday) {
+                maxDiscount = 25;
+            } else if (currentMonthMini === 4 || currentMonthMini === 5 || currentMonthMini === 7 || currentMonthMini === 8) {
                 maxDiscount = 30; // Printemps, Été, Rentrée
             } else if (currentMonthMini === 2 || currentMonthMini === 3 || currentMonthMini === 9 || currentMonthMini === 10 || currentMonthMini === 11 || currentMonthMini === 0) {
                 maxDiscount = 25; // Autres promos vedettes
@@ -879,7 +887,7 @@
                 if (promoServicesText) promoServicesText.style.display = "none";
             }
 
-            function updateServiceBadges(todayDateObj) {
+           function updateServiceBadges(todayDateObj) {
                 let isPromoActive = window.holidayPromoActive;
                 let isTeasing = (typeof evenementsActifs !== 'undefined' && evenementsActifs.length > 0 && evenementsActifs[0].phase === "TEASING");
 
@@ -895,7 +903,12 @@
                 let resteDiscount = 0.10;
                 let nomOperation = "PROPRETÉ";
 
-                if (currentMonth === 5) { vedetteServiceId = 'vehicule'; vedetteDiscount = 0.30; nomOperation = "ÉTÉ"; }
+                if (isBlackFriday) {
+                    vedetteServiceId = null;
+                    vedetteDiscount = 0.25;
+                    resteDiscount = 0.25;
+                    nomOperation = "BLACK FRIDAY";
+                } else if (currentMonth === 5) { vedetteServiceId = 'vehicule'; vedetteDiscount = 0.30; nomOperation = "ÉTÉ"; }
                 else if (currentMonth === 4) { vedetteServiceId = 'shampouinage'; vedetteDiscount = 0.30; nomOperation = "PRINTEMPS"; }
                 else if (currentMonth === 7 || currentMonth === 8) { vedetteServiceId = 'bureaux'; vedetteDiscount = 0.30; nomOperation = "RENTRÉE"; }
                 else if (currentMonth === 2 || currentMonth === 3) { vedetteServiceId = 'vitrerie'; vedetteDiscount = 0.25; nomOperation = "PRINTEMPS"; }
@@ -915,11 +928,11 @@
                             let activeClass = isPromoActive ? " active-promo" : "";
 
                             if (isPromoActive) {
-                                textPromo = isVedette 
+                                textPromo = (isVedette || isBlackFriday)
                                     ? `🔥 OPÉRATION EXCLUSIVE ${nomOperation} -${discount * 100}% 🔥` 
                                     : `⚡ OPÉRATION SPÉCIALE ${nomOperation} -${discount * 100}% ⚡`;
                             } else if (isTeasing) {
-                                textPromo = isVedette 
+                                textPromo = (isVedette || isBlackFriday)
                                     ? `⏳ BIENTÔT OPÉRATION EXCLUSIVE ${nomOperation} -${discount * 100}% ⏳` 
                                     : `⏳ BIENTÔT OPÉRATION SPÉCIALE ${nomOperation} ⏳`;
                             }
@@ -1011,6 +1024,29 @@
                 </div>
                 <h3 class="text-bleu">Fin de Chantier</h3>
                 <p>Nettoyage en profondeur, dépoussiérage et grattage après travaux.</p>
+                <div class="card-border"></div>
+            </div>
+            <div class="card clickable" onclick="openCallbackModal()" role="button" tabindex="0" aria-label="Bientôt disponible : Nettoyage de panneaux solaires">
+                <span class="service-badge" style="background-color: #e67e22;">Bientôt disponible</span>
+                <div class="icon-wrapper">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="4"></circle>
+                        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+                    </svg>
+                </div>
+                <h3 class="text-bleu">Panneaux Solaires</h3>
+                <p>Nettoyage adapté pour préserver vos installations et optimiser votre rendement.</p>
+                <div class="card-border"></div>
+            </div>
+            <div class="card clickable" onclick="openCallbackModal()" role="button" tabindex="0" aria-label="Bientôt disponible : Nettoyage de salles de sport">
+                <span class="service-badge" style="background-color: #e67e22;">Bientôt disponible</span>
+                <div class="icon-wrapper">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M6.5 6.5h11M6.5 17.5h11M4 10v4M20 10v4M2 11v2M22 11v2M7 6v12M17 6v12"></path>
+                    </svg>
+                </div>
+                <h3 class="text-bleu">Salles de Sport</h3>
+                <p>Désinfection complète des machines, sols, vestiaires et sanitaires.</p>
                 <div class="card-border"></div>
             </div>
         </div>
@@ -1644,6 +1680,8 @@
                             <option value="Sépultures">Sépultures</option>
                             <option value="Remise en État de Salle">Remise en État de Salle</option>
                             <option value="Fin de chantier">Fin de chantier</option>
+                            <option value="Panneaux Solaires">Panneaux Solaires</option>
+                            <option value="Salles de Sport">Salles de Sport</option>
                             <option value="Autre demande">Autre demande</option>
                         </select>
                     </div>
