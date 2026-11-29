@@ -513,7 +513,7 @@
                     <div style="flex: 1 1 0; min-width: 180px; background: var(--gris); padding: 12px; border-radius: 8px; text-align: center; display: flex; flex-direction: column; justify-content: flex-start;">
                         <div>
                             <div style="background: var(--vert); color: white; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; margin: 0 auto 8px auto;">1</div>
-                            <strong style="color: var(--bleu); font-size: 0.85rem; display: block; margin-bottom: 4px;">Bloquez les -10 %</strong>
+                            <strong style="color: var(--bleu); font-size: 0.85rem; display: block; margin-bottom: 4px;">Bloquez votre remise</strong>
                         </div>
                         <span style="font-size: 0.75rem; color: #555;">Contactez-nous (Estimation, Tél, Mail...) pendant le décompte Flash.</span>
                     </div>
@@ -650,7 +650,7 @@
                 { nom: "le 14 Juillet", date: new Date(annee, 6, 14), image: "14-juillet.png", dureePromo: 1 },
                 { nom: "l'Assomption", date: new Date(annee, 7, 15), image: "15aout_2.png", dureePromo: 1 },
                 { nom: "la Rentrée", dateDebutExacte: rentreeDeb, dateFinExacte: rentreeFin, image: "rentree-des-classes.png" },
-                { nom: "Halloween", date: new Date(annee, 9, 30), image: "halloween.png", dureePromo: 1 }, 
+                { nom: "Halloween", date: new Date(annee, 9, 31), image: "halloween.png", dureePromo: 1 }, 
                 { nom: "la Toussaint", dateDebutExacte: toussaintDeb, dateFinExacte: toussaintFin, image: "toussaint.png" }, 
                 { nom: "le Black Friday", dateDebutExacte: bfDeb, dateFinExacte: bfFin, image: "black-friday.png" }, 
                 { nom: "Noël", dateDebutExacte: noelDeb, dateFinExacte: noelFin, image: "noel.png" } 
@@ -851,8 +851,19 @@
                 else if (currentMonthForText === 9 || currentMonthForText === 10) { nomVedetteText = "les Sépultures"; }
                 else if (currentMonthForText === 11 || currentMonthForText === 0) { nomVedetteText = "le Shampouinage"; }
 
-                let phraseTeasing = `Attention, un énorme événement arrive sur <strong>${nomVedetteText}</strong>, et il y aura aussi des surprises sur le reste !`;
-                let phrasePromo = `🔥 <strong>L'énorme événement sur ${nomVedetteText} est là</strong>, avec des surprises sur tout le reste !`;
+                let phraseTeasing = "";
+                let phrasePromo = "";
+
+                if (isBlackFriday) {
+                    phraseTeasing = `Attention, l'événement <strong>Black Friday (-25% sur toutes nos prestations)</strong> arrive très bientôt !`;
+                    phrasePromo = `🔥 <strong>Le Black Friday est là : -25% exceptionnels sur toutes nos prestations</strong> !`;
+                } else if (nomVedetteText !== "nos services") {
+                    phraseTeasing = `Attention, un énorme événement arrive sur <strong>${nomVedetteText}</strong>, et il y aura aussi des surprises sur le reste !`;
+                    phrasePromo = `🔥 <strong>L'énorme événement sur ${nomVedetteText} est là</strong>, avec des surprises sur tout le reste !`;
+                } else {
+                    phraseTeasing = `Attention, une <strong>offre spéciale (-10% sur toutes nos prestations)</strong> arrive très bientôt !`;
+                    phrasePromo = `🔥 <strong>L'offre spéciale (-10% sur toutes nos prestations) est là</strong>, profitez-en maintenant !`;
+                }
 
                 if (estEnPromoGlobale) {
                     window.holidayPromoActive = true;
@@ -866,7 +877,6 @@
                         promoServicesText.innerHTML = `VENTE FLASH : ${phrasePromo}`;
                         promoServicesText.style.display = "block";
                     }
-
                 } else {
                     window.holidayPromoActive = false;
                     if (eventImageText) {
@@ -887,7 +897,7 @@
                 if (promoServicesText) promoServicesText.style.display = "none";
             }
 
-           function updateServiceBadges(todayDateObj) {
+            function updateServiceBadges(todayDateObj) {
                 let isPromoActive = window.holidayPromoActive;
                 let isTeasing = (typeof evenementsActifs !== 'undefined' && evenementsActifs.length > 0 && evenementsActifs[0].phase === "TEASING");
 
@@ -924,16 +934,17 @@
                         let discount = isVedette ? vedetteDiscount : resteDiscount;
                         
                         if (discount > 0) {
+                            let pct = Math.round(discount * 100);
                             let textPromo = "";
                             let activeClass = isPromoActive ? " active-promo" : "";
 
                             if (isPromoActive) {
                                 textPromo = (isVedette || isBlackFriday)
-                                    ? `🔥 OPÉRATION EXCLUSIVE ${nomOperation} -${discount * 100}% 🔥` 
-                                    : `⚡ OPÉRATION SPÉCIALE ${nomOperation} -${discount * 100}% ⚡`;
+                                    ? `🔥 OPÉRATION EXCLUSIVE ${nomOperation} -${pct}% 🔥` 
+                                    : `⚡ OPÉRATION SPÉCIALE ${nomOperation} -${pct}% ⚡`;
                             } else if (isTeasing) {
                                 textPromo = (isVedette || isBlackFriday)
-                                    ? `⏳ BIENTÔT OPÉRATION EXCLUSIVE ${nomOperation} -${discount * 100}% ⏳` 
+                                    ? `⏳ BIENTÔT OPÉRATION EXCLUSIVE ${nomOperation} -${pct}% ⏳` 
                                     : `⏳ BIENTÔT OPÉRATION SPÉCIALE ${nomOperation} ⏳`;
                             }
 
