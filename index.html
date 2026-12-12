@@ -186,7 +186,6 @@
 
     <a href="#services" class="skip-link">Aller directement aux services et estimations</a>
 
-
     <div class="sr-only">Bienvenue sur le site O.S.P Plus. Ce site a été optimisé pour être pleinement accessible au clavier et aux lecteurs d'écran.</div>
 
     <div class="header-sticky-wrapper">
@@ -196,10 +195,10 @@
             </div>
 
             <div class="promo-actions">
-                <button class="btn-client-nav-top" onclick="openClientModal()">Client Fidèle</button>
-                <button class="btn-carte-nav-top" onclick="openCarteModal()">Carte de Visite</button>
-                <button class="btn-carte-nav-top" onclick="openFlyerModal()">Flyer</button>
-                <button class="btn-carte-nav-top" style="background: var(--vert); border-color: var(--vert);" onclick="openB2bModal()">🤝 Espace B2B</button>
+                <button type="button" class="btn-client-nav-top" onclick="openClientModal()">Client Fidèle</button>
+                <button type="button" class="btn-carte-nav-top" onclick="openCarteModal()">Carte de Visite</button>
+                <button type="button" class="btn-carte-nav-top" onclick="openFlyerModal()">Flyer</button>
+                <button type="button" class="btn-carte-nav-top" style="background: var(--vert); border-color: var(--vert);" onclick="openB2bModal()">🤝 Espace B2B</button>
                 
                 <div class="lang-menu top-lang">
                     <div class="selected-lang" role="button" tabindex="0" aria-label="Menu de sélection de la langue">🇫🇷 FR ▼</div>
@@ -237,10 +236,10 @@
                     <li><a href="#faq" class="nav-link">FAQ</a></li>
                     <li><a href="#contact" class="nav-link">Contact</a></li>
                     
-                    <li class="mobile-only-menu-item"><button class="btn-client-nav" onclick="openClientModal()" style="width: 90%; max-width: 300px;">Client Fidèle</button></li>
-                    <li class="mobile-only-menu-item"><button class="btn-carte-nav" onclick="openCarteModal()" style="width: 90%; max-width: 300px;">Carte de Visite</button></li>
-                    <li class="mobile-only-menu-item"><button class="btn-carte-nav" onclick="openFlyerModal()" style="width: 90%; max-width: 300px;">Flyer</button></li>
-                    <li class="mobile-only-menu-item"><button class="btn-carte-nav" onclick="openB2bModal()" style="width: 90%; max-width: 300px; background: var(--vert); color: white; border-color: var(--vert);">🤝 Espace B2B</button></li>
+                    <li class="mobile-only-menu-item"><button type="button" class="btn-client-nav" onclick="openClientModal()" style="width: 90%; max-width: 300px;">Client Fidèle</button></li>
+                    <li class="mobile-only-menu-item"><button type="button" class="btn-carte-nav" onclick="openCarteModal()" style="width: 90%; max-width: 300px;">Carte de Visite</button></li>
+                    <li class="mobile-only-menu-item"><button type="button" class="btn-carte-nav" onclick="openFlyerModal()" style="width: 90%; max-width: 300px;">Flyer</button></li>
+                    <li class="mobile-only-menu-item"><button type="button" class="btn-carte-nav" onclick="openB2bModal()" style="width: 90%; max-width: 300px; background: var(--vert); color: white; border-color: var(--vert);">🤝 Espace B2B</button></li>
                     
                     <li class="mobile-only-menu-item lang-menu" style="margin-top: 15px;">
                         <div class="selected-lang" role="button" tabindex="0" aria-label="Menu de sélection de la langue" style="width: 90%; max-width: 300px; justify-content: center;">🇫🇷 FR ▼</div>
@@ -276,10 +275,10 @@
                 
                 <div class="video-controls-drawer">
                     <div class="custom-controls" id="hiddenVideoControls">
-                        <button class="control-btn" id="btnPlayPause" onclick="togglePlay('introVid')">⏸️ Pause</button>
-                        <button class="control-btn" id="btnMute" onclick="toggleMute('introVid')">🔇 Son</button>
-                        <button class="control-btn" onclick="restartVideo('introVid')">🔄 Reset</button>
-                        <button class="control-btn" onclick="toggleFullScreen('introVid')">🖥️ Full</button>
+                        <button type="button" class="control-btn" id="btnPlayPause" onclick="togglePlay('introVid')">⏸️ Pause</button>
+                        <button type="button" class="control-btn" id="btnMute" onclick="toggleMute('introVid')">🔇 Son</button>
+                        <button type="button" class="control-btn" onclick="restartVideo('introVid')">🔄 Reset</button>
+                        <button type="button" class="control-btn" onclick="toggleFullScreen('introVid')">🖥️ Full</button>
                     </div>
                     <div class="video-tab" onclick="toggleVideoControls()">▼ Commande vidéo</div>
                 </div>
@@ -289,6 +288,7 @@
                 function toggleVideoControls() {
                     const controls = document.getElementById('hiddenVideoControls');
                     const tab = document.querySelector('.video-tab');
+                    if (!controls || !tab) return;
                     controls.classList.toggle('show-controls');
                     
                     if (controls.classList.contains('show-controls')) {
@@ -307,17 +307,20 @@
                     const btnMute = document.getElementById('btnMute');
                     const btnPlay = document.getElementById('btnPlayPause');
                     let hasStarted = false;
+                    let loopTimeout = null;
                     
                     if (vid) {
                         function updateVideoUI() {
-                            if (vid.muted) {
-                                btnMute.innerHTML = '🔇 Son';
-                                btnMute.style.background = '#e74c3c';
-                                btnMute.style.color = 'white';
-                            } else {
-                                btnMute.innerHTML = '🔊 Son';
-                                btnMute.style.background = 'var(--vert)';
-                                btnMute.style.color = 'white';
+                            if (btnMute) {
+                                if (vid.muted) {
+                                    btnMute.innerHTML = '🔇 Son';
+                                    btnMute.style.background = '#e74c3c';
+                                    btnMute.style.color = 'white';
+                                } else {
+                                    btnMute.innerHTML = '🔊 Son';
+                                    btnMute.style.background = 'var(--vert)';
+                                    btnMute.style.color = 'white';
+                                }
                             }
 
                             if (btnPlay) {
@@ -343,15 +346,17 @@
                             vid.currentTime = 0;
                             vid.pause();
 
-                            setTimeout(function() {
+                            if (loopTimeout) clearTimeout(loopTimeout);
+                            loopTimeout = setTimeout(function() {
                                 hasStarted = true;
-                                vid.currentTime = 3.00;
+                                const startSec = (vid.duration && vid.duration > 3.2) ? 3.00 : 0;
+                                try { vid.currentTime = startSec; } catch (e) {}
                                 
-                                let playPromise = vid.play();
+                                const playPromise = vid.play();
                                 if (playPromise !== undefined) {
                                     playPromise.catch(function() {
                                         vid.muted = true;
-                                        vid.play();
+                                        vid.play().catch(function() {});
                                     });
                                 }
                             }, 3000);
@@ -364,9 +369,9 @@
                         }
                         
                         vid.addEventListener('timeupdate', function() {
-                            if (hasStarted && vid.duration > 0) {
+                            if (hasStarted && vid.duration > 4.0) {
                                 if (vid.currentTime >= (vid.duration - 0.25)) {
-                                    vid.currentTime = 3.65; 
+                                    try { vid.currentTime = 3.65; } catch (e) {}
                                 }
                             }
                         });
@@ -421,7 +426,7 @@
                     <div class="bubble-title">Visite & Estimation gratuite</div>
                     <ul>
                         <li>📍 <strong>Zone :</strong> Toulouse et son agglomération.</li>
-                        <li>🚗 <strong>Déplacement :</strong> Offert sur Toulouse &amp; agglomération (périphérie proche jusqu'à ~30 km : forfait unique de 25 €, offert dès 250 €).</li>
+                        <li>🚗 <strong>Déplacement :</strong> Offert sur Toulouse &amp; agglomération ; au-delà : <strong>2,50 € / km</strong> (offert dès <strong>300 €</strong> de prestation, dans la limite de notre zone standard).</li>
                         <li>🕒 <strong>Créneaux :</strong> Du lundi au samedi sur RDV.</li>
                         <li>🤝 <strong>Engagement :</strong> Estimation gratuite et sans engagement.</li>
                     </ul>
@@ -430,7 +435,7 @@
                     <span class="first-letter text-bleu">O</span><span class="rest-word text-green">ccitanie</span>
                 </div>
                 <div class="service-image-container">
-                    <img src="photo-occitanie.jpg" alt="Visite technique & estimation gratuite" class="service-image">
+                    <img src="hero-visite-estimation.jpg" alt="Visite technique & estimation gratuite" class="service-image" onclick="openCardFullscreen(event, this.src)"><button type="button" class="card-zoom-btn" onclick="openCardFullscreen(event, 'hero-visite-estimation.jpg')" aria-label="Agrandir en plein écran : Visite technique & estimation gratuite">🔍 Agrandir</button>
                 </div>
                 <span class="service-name">Visite technique & estimation gratuite</span>
             </div>
@@ -449,7 +454,7 @@
                     <span class="first-letter text-bleu">S</span><span class="rest-word text-green">ervice</span>
                 </div>
                 <div class="service-image-container">
-                    <img src="photo-textiles.jpg" alt="Vitrerie & Shampouinage textiles" class="service-image">
+                    <img src="hero-vitrerie-textiles.jpg" alt="Vitrerie & Shampouinage textiles" class="service-image" onclick="openCardFullscreen(event, this.src)"><button type="button" class="card-zoom-btn" onclick="openCardFullscreen(event, 'hero-vitrerie-textiles.jpg')" aria-label="Agrandir en plein écran : Vitrerie & Shampouinage textiles">🔍 Agrandir</button>
                 </div>
                 <span class="service-name">Vitrerie & Shampouinage textiles</span>
             </div>
@@ -468,7 +473,7 @@
                     <span class="first-letter text-bleu">P</span><span class="rest-word text-green">ropreté</span>
                 </div>
                 <div class="service-image-container">
-                    <img src="photo-bureaux.jpg" alt="Nettoyage pour Pro & Particulier" class="service-image">
+                    <img src="hero-pro-particulier.jpg" alt="Nettoyage pour Pro & Particulier" class="service-image" onclick="openCardFullscreen(event, this.src)"><button type="button" class="card-zoom-btn" onclick="openCardFullscreen(event, 'hero-pro-particulier.jpg')" aria-label="Agrandir en plein écran : Nettoyage pour Pro & Particulier">🔍 Agrandir</button>
                 </div>
                 <span class="service-name">Nettoyage pour Pro & Particulier</span>
             </div>
@@ -487,7 +492,7 @@
                     <span class="first-letter text-green">P</span><span class="rest-word text-bleu">lus</span>
                 </div>
                 <div class="service-image-container">
-                    <img src="photo-vehicules.jpg" alt="Nettoyage autos & Sépultures" class="service-image">
+                    <img src="hero-autos-sepultures.jpg" alt="Nettoyage autos & Sépultures" class="service-image" onclick="openCardFullscreen(event, this.src)"><button type="button" class="card-zoom-btn" onclick="openCardFullscreen(event, 'hero-autos-sepultures.jpg')" aria-label="Agrandir en plein écran : Nettoyage autos & Sépultures">🔍 Agrandir</button>
                 </div>
                 <span class="service-name">Nettoyage autos & Sépultures</span>
             </div>
@@ -497,7 +502,7 @@
 
     <!-- BANDEAU BLEU PRINCIPAL AVEC BOUTON INTÉGRÉ -->
     <div class="trust-bar" style="display: flex; justify-content: center; align-items: center; gap: 20px; flex-wrap: wrap; padding: 15px 5%;">
-        <p style="margin: 0; font-size: 0.95rem;">📍 <strong>Déplacement offert sur Toulouse &amp; agglomération</strong> • Périphérie proche (jusqu'à ~30 km) : forfait unique de 25 € (offert dès 250 €)</p>
+        <p style="margin: 0; font-size: 0.95rem;">📍 <strong>Déplacement offert sur Toulouse &amp; agglomération</strong> • Au-delà : <strong>2,50 € / km</strong> (offert dès <strong>300 €</strong> de prestation)</p>
         <button type="button" onclick="testerEligibiliteRapide()" style="background: var(--vert); color: white; border: 2px solid white; padding: 8px 20px; border-radius: 30px; font-weight: 900; font-size: 0.8rem; cursor: pointer; transition: 0.3s; box-shadow: 0 4px 10px rgba(0,0,0,0.2); text-transform: uppercase; white-space: nowrap;" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'">🚗 Tester mon éligibilité</button>
     </div>
 
@@ -557,7 +562,6 @@
         const eventContainer = document.getElementById('event-image-container');
         const eventImagesWrapper = document.getElementById('event-images-wrapper');
         const eventImageText = document.getElementById('event-image-text');
-        const promoBanner = null; 
         const promoServicesText = document.getElementById('promo-services-text'); 
 
         if (!eventContainer || !eventImagesWrapper) return;
@@ -635,7 +639,7 @@
             let toussaintDeb = new Date(annee, 9, 31, 19, 0, 0, 0);
             let toussaintFin = new Date(annee, 10, 4, 10, 30, 0, 0); 
 
-            let blackFriday = getNthDay(annee, 10, 5, 4); // 4e vendredi de novembre
+            let blackFriday = getNthDay(annee, 10, 5, 4);
             let bfDeb = new Date(blackFriday); bfDeb.setDate(bfDeb.getDate() - 1); bfDeb.setHours(19, 0, 0, 0);
             let bfFin = new Date(blackFriday); bfFin.setDate(bfFin.getDate() + 3); bfFin.setHours(10, 30, 0, 0);
 
@@ -712,15 +716,14 @@
             window.evenementsActifs = evenementsActifs;
             const isBlackFriday = evenementsActifs.some(e => e.nom.includes('Black Friday'));
 
-            // Calcul de la promotion la plus élevée selon l'événement / le mois en cours
             let maxDiscount = 10;
             const currentMonthMini = todayDateObj.getMonth();
             if (isBlackFriday) {
                 maxDiscount = 25;
             } else if (currentMonthMini === 4 || currentMonthMini === 5 || currentMonthMini === 7 || currentMonthMini === 8) {
-                maxDiscount = 30; // Printemps, Été, Rentrée
+                maxDiscount = 30;
             } else if (currentMonthMini === 2 || currentMonthMini === 3 || currentMonthMini === 9 || currentMonthMini === 10 || currentMonthMini === 11 || currentMonthMini === 0) {
-                maxDiscount = 25; // Autres promos vedettes
+                maxDiscount = 25;
             }
 
             const boxLeft = document.getElementById('promo-mini-left');
@@ -1073,11 +1076,11 @@
             <div class="realisations-mix-grid">
                 
                 <div class="comparison-container">
-                    <button class="btn-fullscreen-comp" onclick="toggleFullScreenComp(this)">🔍 Plein écran</button>
+                    <button type="button" class="btn-fullscreen-comp" onclick="toggleFullScreenComp(this)">🔍 Plein écran</button>
                     <div class="comparison-slider">
-                        <div class="img before"><img src="avant1.jpg" alt="Avant"></div>
-                        <div class="img after"><img src="apres1.jpg" alt="Après"></div>
-                        <input type="range" min="0" max="100" value="50" class="slider" oninput="moveSlider(this)">
+                        <div class="img before"><img src="avant1.jpg" alt="Avant" loading="lazy"></div>
+                        <div class="img after"><img src="apres1.jpg" alt="Après" loading="lazy"></div>
+                        <input type="range" min="0" max="100" value="50" class="slider" oninput="moveSlider(this)" aria-label="Curseur comparatif avant après vitrerie">
                         <div class="slider-button"></div>
                     </div>
                     <p class="gallery-label">Vitrerie</p>
@@ -1090,11 +1093,11 @@
                 </div>
                 
                 <div class="comparison-container">
-                    <button class="btn-fullscreen-comp" onclick="toggleFullScreenComp(this)">🔍 Plein écran</button>
+                    <button type="button" class="btn-fullscreen-comp" onclick="toggleFullScreenComp(this)">🔍 Plein écran</button>
                     <div class="comparison-slider">
-                        <div class="img before"><img src="avant-terrasse.jpg" alt="Terrasse Avant nettoyage"></div>
-                        <div class="img after"><img src="apres-terrasse.jpg" alt="Terrasse Après nettoyage"></div>
-                        <input type="range" min="0" max="100" value="50" class="slider" oninput="moveSlider(this)">
+                        <div class="img before"><img src="avant-terrasse.jpg" alt="Terrasse Avant nettoyage" loading="lazy"></div>
+                        <div class="img after"><img src="apres-terrasse.jpg" alt="Terrasse Après nettoyage" loading="lazy"></div>
+                        <input type="range" min="0" max="100" value="50" class="slider" oninput="moveSlider(this)" aria-label="Curseur comparatif avant après terrasse">
                         <div class="slider-button"></div>
                     </div>
                     <p class="gallery-label">Nettoyage Terrasse (Haute Pression)</p>
@@ -1103,11 +1106,11 @@
             </div>
             
             <div class="mini-photo-row">
-                <div class="card mini-card" style="cursor: pointer;"><img src="photo1.jpg" alt="Réalisation OSP+ 1" onclick="openImageModal(this.src)" role="button" tabindex="0" aria-label="Agrandir la photo 1"><div class="card-border"></div></div>
-                <div class="card mini-card" style="cursor: pointer;"><img src="photo2.jpg" alt="Réalisation OSP+ 2" onclick="openImageModal(this.src)" role="button" tabindex="0" aria-label="Agrandir la photo 2"><div class="card-border"></div></div>
-                <div class="card mini-card" style="cursor: pointer;"><img src="photo3.jpg" alt="Réalisation OSP+ 3" onclick="openImageModal(this.src)" role="button" tabindex="0" aria-label="Agrandir la photo 3"><div class="card-border"></div></div>
-                <div class="card mini-card" style="cursor: pointer;"><img src="photo4.jpg" alt="Réalisation OSP+ 4" onclick="openImageModal(this.src)" role="button" tabindex="0" aria-label="Agrandir la photo 4"><div class="card-border"></div></div>
-                <div class="card mini-card" style="cursor: pointer;"><img src="photo5.jpg" alt="Réalisation OSP+ 5" onclick="openImageModal(this.src)" role="button" tabindex="0" aria-label="Agrandir la photo 5"><div class="card-border"></div></div>
+                <div class="card mini-card" style="cursor: zoom-in;" onclick="openCardFullscreen(event, 'photo1.jpg')"><div class="osp-card-img-wrap" style="width: 100%; height: 100%; overflow: hidden; border-radius: 8px;"><img src="photo1.jpg" alt="Réalisation OSP+ 1" loading="lazy" role="button" tabindex="0" aria-label="Agrandir la photo 1"><button type="button" class="card-zoom-btn" onclick="openCardFullscreen(event, 'photo1.jpg')" aria-label="Agrandir en plein écran : Réalisation OSP+ 1">🔍 Agrandir</button></div><div class="card-border"></div></div>
+                <div class="card mini-card" style="cursor: zoom-in;" onclick="openCardFullscreen(event, 'photo2.jpg')"><div class="osp-card-img-wrap" style="width: 100%; height: 100%; overflow: hidden; border-radius: 8px;"><img src="photo2.jpg" alt="Réalisation OSP+ 2" loading="lazy" role="button" tabindex="0" aria-label="Agrandir la photo 2"><button type="button" class="card-zoom-btn" onclick="openCardFullscreen(event, 'photo2.jpg')" aria-label="Agrandir en plein écran : Réalisation OSP+ 2">🔍 Agrandir</button></div><div class="card-border"></div></div>
+                <div class="card mini-card" style="cursor: zoom-in;" onclick="openCardFullscreen(event, 'photo3.jpg')"><div class="osp-card-img-wrap" style="width: 100%; height: 100%; overflow: hidden; border-radius: 8px;"><img src="photo3.jpg" alt="Réalisation OSP+ 3" loading="lazy" role="button" tabindex="0" aria-label="Agrandir la photo 3"><button type="button" class="card-zoom-btn" onclick="openCardFullscreen(event, 'photo3.jpg')" aria-label="Agrandir en plein écran : Réalisation OSP+ 3">🔍 Agrandir</button></div><div class="card-border"></div></div>
+                <div class="card mini-card" style="cursor: zoom-in;" onclick="openCardFullscreen(event, 'photo4.jpg')"><div class="osp-card-img-wrap" style="width: 100%; height: 100%; overflow: hidden; border-radius: 8px;"><img src="photo4.jpg" alt="Réalisation OSP+ 4" loading="lazy" role="button" tabindex="0" aria-label="Agrandir la photo 4"><button type="button" class="card-zoom-btn" onclick="openCardFullscreen(event, 'photo4.jpg')" aria-label="Agrandir en plein écran : Réalisation OSP+ 4">🔍 Agrandir</button></div><div class="card-border"></div></div>
+                <div class="card mini-card" style="cursor: zoom-in;" onclick="openCardFullscreen(event, 'photo5.jpg')"><div class="osp-card-img-wrap" style="width: 100%; height: 100%; overflow: hidden; border-radius: 8px;"><img src="photo5.jpg" alt="Réalisation OSP+ 5" loading="lazy" role="button" tabindex="0" aria-label="Agrandir la photo 5"><button type="button" class="card-zoom-btn" onclick="openCardFullscreen(event, 'photo5.jpg')" aria-label="Agrandir en plein écran : Réalisation OSP+ 5">🔍 Agrandir</button></div><div class="card-border"></div></div>
             </div>
         </div>
     </section>
@@ -1118,13 +1121,13 @@
             Vous êtes satisfait de notre intervention ? Soutenez notre entreprise locale en partageant votre expérience sur Google.
         </p>
         <div style="text-align: center;">
-            <a href="https://g.page/r/CdNdWcfjRCyYECE/review" target="_blank" class="btn-main pulse-animation" style="background: #4285F4; color: white; display: inline-flex; align-items: center; gap: 10px; text-decoration: none;">
+            <a href="https://g.page/r/CdNdWcfjRCyYECE/review" target="_blank" rel="noopener noreferrer" class="btn-main pulse-animation" style="background: #4285F4; color: white; display: inline-flex; align-items: center; gap: 10px; text-decoration: none;">
                 <span style="font-size: 1.2rem;">⭐</span> LAISSER UN AVIS SUR GOOGLE
             </a>
             
             <div style="margin-top: 30px;">
                 <p style="font-size: 0.9rem; color: var(--bleu); font-weight: 700; margin-bottom: 10px; text-transform: uppercase;">Ou scannez ce QR Code :</p>
-                <img src="qr-code.png" alt="QR Code Avis Google" style="width: 150px; height: 150px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); border: 3px solid var(--vert); transition: transform 0.3s ease;" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'">
+                <img src="qr-code.png" alt="QR Code Avis Google" loading="lazy" style="width: 150px; height: 150px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); border: 3px solid var(--vert); transition: transform 0.3s ease;" onmouseover="this.style.transform='scale(1.05)'" onmouseout="this.style.transform='scale(1)'">
             </div>
         </div>
     </section>
@@ -1134,7 +1137,7 @@
             <div class="who-flex">
                 <div class="who-image-box">
                     <div class="photo-container-overlap">
-                        <img src="ma-photo.jpg" alt="Alexandre" class="profile-photo">
+                        <img src="ma-photo.jpg" alt="Alexandre" class="profile-photo" loading="lazy">
                         <div class="experience-badge-overlap">
                             <span>20</span>
                             <p>ans d'expérience</p>
@@ -1142,7 +1145,7 @@
                     </div>
                     
                     <div style="margin-top: 50px; border-radius: 12px; padding: 3px; background: linear-gradient(90deg, var(--vert), var(--bleu), var(--vert)); box-shadow: 0 15px 35px rgba(26, 60, 108, 0.3);">
-                        <img src="osp-en-action.jpg" alt="O.S.P+ en action" style="width: 100%; height: auto; display: block; border-radius: 10px; object-fit: cover;">
+                        <img src="osp-en-action.jpg" alt="O.S.P+ en action" loading="lazy" style="width: 100%; height: auto; display: block; border-radius: 10px; object-fit: cover;">
                     </div>
                 </div>
 
@@ -1173,7 +1176,7 @@
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; max-width: 1100px; margin: 0 auto;">
             
             <div class="card" style="padding: 0; overflow: hidden; display: flex; flex-direction: column;">
-                <img src="photo-occitanie.jpg" alt="Carte Occitanie" style="width: 100%; height: 150px; object-fit: cover;">
+                <div class="osp-card-img-wrap" style="width: 100%; height: 150px; overflow: hidden;" onclick="openCardFullscreen(event, 'osp-o-occitanie-oxygene.jpg')"><img src="osp-o-occitanie-oxygene.jpg" alt="Carte Occitanie" loading="lazy" style="width: 100%; height: 150px; object-fit: cover;"><button type="button" class="card-zoom-btn" onclick="openCardFullscreen(event, 'osp-o-occitanie-oxygene.jpg')" aria-label="Agrandir en plein écran : Occitanie Oxygène">🔍 Agrandir</button></div>
                 <div style="padding: 20px; text-align: left; flex-grow: 1;">
                     <div style="display: flex; margin-bottom: 15px; align-items: center;">
                         <div style="font-size: 3.5rem; font-weight: 800; color: var(--vert); line-height: 1; margin-right: 8px;">O</div>
@@ -1188,7 +1191,7 @@
             </div>
 
             <div class="card" style="padding: 0; overflow: hidden; display: flex; flex-direction: column;">
-                <img src="photo-service.jpg" alt="Service Client" style="width: 100%; height: 150px; object-fit: cover;">
+                <div class="osp-card-img-wrap" style="width: 100%; height: 150px; overflow: hidden;" onclick="openCardFullscreen(event, 'osp-s-service-serenite.jpg')"><img src="osp-s-service-serenite.jpg" alt="Service Client" loading="lazy" style="width: 100%; height: 150px; object-fit: cover;"><button type="button" class="card-zoom-btn" onclick="openCardFullscreen(event, 'osp-s-service-serenite.jpg')" aria-label="Agrandir en plein écran : Service Sérénité">🔍 Agrandir</button></div>
                 <div style="padding: 20px; text-align: left; flex-grow: 1;">
                     <div style="display: flex; margin-bottom: 15px; align-items: center;">
                         <div style="font-size: 3.5rem; font-weight: 800; color: var(--vert); line-height: 1; margin-right: 8px;">S</div>
@@ -1203,7 +1206,7 @@
             </div>
 
             <div class="card" style="padding: 0; overflow: hidden; display: flex; flex-direction: column;">
-                <img src="photo-proprete.jpg" alt="Propreté" style="width: 100%; height: 150px; object-fit: cover;">
+                <div class="osp-card-img-wrap" style="width: 100%; height: 150px; overflow: hidden;" onclick="openCardFullscreen(event, 'osp-p-proprete-perfection.jpg')"><img src="osp-p-proprete-perfection.jpg" alt="Propreté" loading="lazy" style="width: 100%; height: 150px; object-fit: cover;"><button type="button" class="card-zoom-btn" onclick="openCardFullscreen(event, 'osp-p-proprete-perfection.jpg')" aria-label="Agrandir en plein écran : Propreté Perfection">🔍 Agrandir</button></div>
                 <div style="padding: 20px; text-align: left; flex-grow: 1;">
                     <div style="display: flex; margin-bottom: 15px; align-items: center;">
                         <div style="font-size: 3.5rem; font-weight: 800; color: var(--vert); line-height: 1; margin-right: 8px;">P</div>
@@ -1218,7 +1221,7 @@
             </div>
 
             <div class="card" style="padding: 0; overflow: hidden; display: flex; flex-direction: column;">
-                <img src="photo-plus.jpg" alt="Le Plus OSP" style="width: 100%; height: 150px; object-fit: cover;">
+                <div class="osp-card-img-wrap" style="width: 100%; height: 150px; overflow: hidden;" onclick="openCardFullscreen(event, 'osp-plus-performance.jpg')"><img src="osp-plus-performance.jpg" alt="Le Plus OSP" loading="lazy" style="width: 100%; height: 150px; object-fit: cover;"><button type="button" class="card-zoom-btn" onclick="openCardFullscreen(event, 'osp-plus-performance.jpg')" aria-label="Agrandir en plein écran : Les Plus Performance">🔍 Agrandir</button></div>
                 <div style="padding: 20px; text-align: left; flex-grow: 1;">
                     <div style="display: flex; margin-bottom: 15px; align-items: center;">
                         <div style="font-size: 3.5rem; font-weight: 800; color: var(--vert); line-height: 1; margin-right: 8px;">+</div>
@@ -1297,9 +1300,8 @@
                     </li>
                     </ul>
                     <div class="social-original" style="align-items: center;">
-                        <a href="https://wa.me/33745027624" target="_blank" rel="noopener" aria-label="Nous contacter sur WhatsApp" title="WhatsApp direct"><img src="https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg" alt="Logo WhatsApp"></a>
-                        <a href="https://g.page/r/CdNdWcfjRCyYECE/review" target="_blank" rel="noopener" aria-label="Voir notre fiche Google" title="Fiche &amp; Avis Google O.S.P+" style="display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: #4285F4; color: #fff; text-decoration: none; font-size: 0.95rem;">⭐</a>
-                        <!-- Ajoutez vos liens Facebook / Instagram officiels ci-dessous dès que vos pages pro sont actives -->
+                        <a href="https://wa.me/33745027624" target="_blank" rel="noopener noreferrer" aria-label="Nous contacter sur WhatsApp" title="WhatsApp direct"><img src="https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg" alt="Logo WhatsApp" loading="lazy"></a>
+                        <a href="https://g.page/r/CdNdWcfjRCyYECE/review" target="_blank" rel="noopener noreferrer" aria-label="Voir notre fiche Google" title="Fiche &amp; Avis Google O.S.P+" style="display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: #4285F4; color: #fff; text-decoration: none; font-size: 0.95rem;">⭐</a>
                     </div>
                 </div>
                 <div class="contact-cat">
@@ -1310,9 +1312,9 @@
                     </div>
                 </div>
             </div>
-            <div class="map-container-full"><iframe src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d184758.4619427306!2d1.2635431668749873!3d43.600678619932024!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x12aebb6fec7552ff%3A0x408f3468f40a120!2sToulouse!5e0!3m2!1sfr!2sfr!4v1716386561139!5m2!1sfr!2sfr" width="100%" height="100%" style="border:0;" allowfullscreen="" loading="lazy"></iframe></div>
+            <div class="map-container-full"><iframe src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d184758.4619427306!2d1.2635431668749873!3d43.600678619932024!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x12aebb6fec7552ff%3A0x408f3468f40a120!2sToulouse!5e0!3m2!1sfr!2sfr!4v1716386561139!5m2!1sfr!2sfr" width="100%" height="100%" style="border:0;" allowfullscreen="" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></div>
             <div class="mentions-center-wrapper">
-                <button onclick="openMentions()" class="btn-mentions-link">Voir les conditions générales</button>
+                <button type="button" onclick="openMentions()" class="btn-mentions-link">Voir les conditions générales</button>
             </div>
         </div>
     </section>
@@ -1341,7 +1343,7 @@
                 <h3 style="color: var(--bleu); font-size: 1.1rem; margin-top: 20px; margin-bottom: 10px;">2. Hébergement du Site</h3>
                 <p>Le site est hébergé par : <strong>GitHub Pages (GitHub, Inc.)</strong><br>
                 Adresse de l'hébergeur : 88 Colin P Kelly Jr St, San Francisco, CA 94107, États-Unis<br>
-                Site web : <a href="https://github.com/" target="_blank" style="color: var(--vert); text-decoration: none;">https://github.com/</a></p>
+                Site web : <a href="https://github.com/" target="_blank" rel="noopener noreferrer" style="color: var(--vert); text-decoration: none;">https://github.com/</a></p>
 
                 <h3 style="color: var(--bleu); font-size: 1.1rem; margin-top: 20px; margin-bottom: 10px;">3. Politique de Confidentialité (RGPD)</h3>
                 <p>Les informations recueillies via le formulaire d'estimation (nom, prénom, adresse, email, telephone) sont enregistrées et traitées exclusivement par Alexandre Jonot (O.S.P+). Elles ont pour unique finalité l'établissement d'estimations commerciales et le suivi de la relation client. Aucune donnée n'est vendue, louée ou cédée à des tiers.</p>
@@ -1366,12 +1368,10 @@
     <!-- FENÊTRES PANIER / CORBEILLE -->
     <div id="cartModal" class="modal" style="z-index: 4000;">
         <div class="modal-content small" style="padding: 25px; background: #f4f8fb;">
-            <span class="close-modal" onclick="closeCartModal()" role="button" tabindex="0">×</span>
+            <span class="close-modal" onclick="closeCartModal()" role="button" tabindex="0" aria-label="Fermer le panier">×</span>
             <h3 style="color: var(--bleu); margin-bottom: 15px; border-bottom: 2px solid var(--vert); padding-bottom: 10px;">🛒 Détail de vos estimations</h3>
             
-            <div id="cartContent" style="max-height: 55vh; overflow-y: auto; margin-bottom: 15px;">
-                <!-- Rempli automatiquement par le JavaScript -->
-            </div>
+            <div id="cartContent" style="max-height: 55vh; overflow-y: auto; margin-bottom: 15px;"></div>
             
             <div style="text-align: center;">
                 <button type="button" onclick="closeCartModal()" class="btn-submit-form" style="margin-top: 0; width: 100%;">Fermer et continuer</button>
@@ -1386,7 +1386,7 @@
             <p style="font-size: 0.85rem; margin-bottom: 20px;">Entrez votre code confidentiel pour bénéficier de <strong>10% de remise Fidélité</strong> sur votre nouvelle estimation.</p>
             <input type="text" id="clientCodeInput" placeholder="Votre code personnel..." style="padding: 12px; width: 80%; border-radius: 8px; border: 2px solid #e1e8ef; margin-bottom: 15px; font-size: 1rem; text-align: center; text-transform: uppercase;">
             <br>
-            <button class="btn-submit-form" onclick="applyClientCode()" style="width: auto; padding: 10px 25px; margin-top: 0;">Valider mon code</button>
+            <button type="button" class="btn-submit-form" onclick="applyClientCode()" style="width: auto; padding: 10px 25px; margin-top: 0;">Valider mon code</button>
             <p id="clientCodeMsg" style="margin-top: 15px; font-weight: bold; font-size: 0.9rem;"></p>
         </div>
     </div>
@@ -1467,7 +1467,7 @@
                                 <div class="distance-simulator-box">
                                     <div class="distance-sim-header">
                                         🚗 <strong>Déplacement offert</strong> sur Toulouse et son agglomération.<br>
-                                        <span style="font-size: 0.75rem; font-weight: normal;">Périphérie proche (jusqu'à ~30 km autour de Toulouse) : forfait unique de 25 € (offert dès 250 € de prestation)</span>
+                                        <span style="font-size: 0.75rem; font-weight: normal;">Au-delà : <strong>2,50 € / km</strong> (offert dès <strong>300 €</strong> de prestation, dans la limite de notre zone standard)</span>
                                     </div>
                                     <button type="button" class="btn-calc-distance" onclick="calculerEligibilite()">
                                         🔍 Tester mon éligibilité
@@ -1514,6 +1514,7 @@
 
     <div id="planningModal" class="day-modal">
         <div class="planning-modal-content">
+            <span class="close-modal" onclick="document.getElementById('planningModal').style.display='none'" role="button" tabindex="0" aria-label="Fermer la planification" style="color: var(--bleu); top: 12px; right: 18px; font-size: 30px;">×</span>
             <h4 id="planningModalTitle" style="color: var(--bleu); margin-bottom: 5px; font-size: 1.2rem; border-bottom: 2px solid var(--vert); padding-bottom: 10px;">Planification</h4>
             
             <p style="font-size: 0.85rem; color: var(--bleu); font-weight: 700; margin-top: 15px;">1. Jours de la semaine :</p>
@@ -1545,18 +1546,18 @@
             <div class="sub-modal-body">
                 <p style="font-size:0.8rem; color:var(--bleu); font-weight:bold; margin-bottom:10px;">Sélection rapide :</p>
                 <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom: 25px;">
-                    <button class="btn-quick-add" onclick="addSpecificLevel('Étage 5')">Étage 5</button>
-                    <button class="btn-quick-add" onclick="addSpecificLevel('Étage 6')">Étage 6</button>
-                    <button class="btn-quick-add" onclick="addSpecificLevel('Sous-sol 1')">Sous-sol 1</button>
-                    <button class="btn-quick-add" onclick="addSpecificLevel('Sous-sol 2')">Sous-sol 2</button>
-                    <button class="btn-quick-add" onclick="addSpecificLevel('Toit terrasse')">Toit terrasse</button>
-                    <button class="btn-quick-add" onclick="addSpecificLevel('Extérieurs')">Extérieurs</button>
+                    <button type="button" class="btn-quick-add" onclick="addSpecificLevel('Étage 5')">Étage 5</button>
+                    <button type="button" class="btn-quick-add" onclick="addSpecificLevel('Étage 6')">Étage 6</button>
+                    <button type="button" class="btn-quick-add" onclick="addSpecificLevel('Sous-sol 1')">Sous-sol 1</button>
+                    <button type="button" class="btn-quick-add" onclick="addSpecificLevel('Sous-sol 2')">Sous-sol 2</button>
+                    <button type="button" class="btn-quick-add" onclick="addSpecificLevel('Toit terrasse')">Toit terrasse</button>
+                    <button type="button" class="btn-quick-add" onclick="addSpecificLevel('Extérieurs')">Extérieurs</button>
                 </div>
                 
                 <p style="font-size:0.8rem; color:var(--bleu); font-weight:bold; margin-bottom:5px;">Ou saisissez un nom :</p>
                 <div style="display:flex; gap:10px; align-items:center;">
                     <input type="text" id="customLevelInput" placeholder="Ex: Mezzanine, Bâtiment B..." style="flex:1; padding:10px; border-radius:5px; border:1px solid #ccc; font-size:0.85rem;">
-                    <button onclick="addCustomLevel()" class="btn-validate-custom">Ajouter</button>
+                    <button type="button" onclick="addCustomLevel()" class="btn-validate-custom">Ajouter</button>
                 </div>
             </div>
             <div style="padding: 15px; background: #f4f8fb; text-align:center; border-top:1px solid #eee;">
@@ -1574,23 +1575,23 @@
             <div class="flip-card" onclick="toggleFlipCard()" role="button" tabindex="0" aria-label="Retourner la carte de visite">
                 <div class="flip-card-inner" id="businessCardInner">
                     <div class="flip-card-front">
-                        <img src="carte-visite-a.jpg?v=12" alt="Carte de visite OSP+ Recto">
+                        <img src="carte-visite-a.jpg?v=12" alt="Carte de visite OSP+ Recto" loading="lazy">
                     </div>
                     <div class="flip-card-back">
-                        <img src="carte-visite-b.jpg?v=12" alt="Carte de visite OSP+ Verso">
+                        <img src="carte-visite-b.jpg?v=12" alt="Carte de visite OSP+ Verso" loading="lazy">
                     </div>
                 </div>
             </div>
 
             <div class="carte-actions" style="margin-top: 25px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
-                <button class="btn-carte-action btn-tourner" onclick="toggleFlipCard()">🔄 Tourner</button>
-                <button class="btn-carte-action btn-telecharger" onclick="downloadCarte()">⬇️ Télécharger</button>
-                <button class="btn-carte-action btn-imprimer" onclick="printCarte()">🖨️ Imprimer</button>
+                <button type="button" class="btn-carte-action btn-tourner" onclick="toggleFlipCard()">🔄 Tourner</button>
+                <button type="button" class="btn-carte-action btn-telecharger" onclick="downloadCarte()">⬇️ Télécharger</button>
+                <button type="button" class="btn-carte-action btn-imprimer" onclick="printCarte()">🖨️ Imprimer</button>
             </div>
         </div>
     </div>
     
-    <!-- NOUVEAU MODAL FLYER -->
+    <!-- MODAL FLYER -->
     <div id="flyerModal" class="modal">
         <div class="modal-content small" style="padding: 30px; text-align: center; max-width: 750px;">
             <span class="close-modal" onclick="closeFlyerModal()" role="button" tabindex="0" aria-label="Fermer la fenêtre">×</span>
@@ -1600,33 +1601,33 @@
             <div class="flip-card" onclick="toggleFlipFlyer()" role="button" tabindex="0" aria-label="Retourner le flyer">
                 <div class="flip-card-inner" id="flyerInner">
                     <div class="flip-card-front">
-                        <img src="flyer-a.jpg" alt="Flyer OSP+ Recto">
+                        <img src="flyer-a.jpg" alt="Flyer OSP+ Recto" loading="lazy">
                     </div>
                     <div class="flip-card-back">
-                        <img src="flyer-b.jpg" alt="Flyer OSP+ Verso">
+                        <img src="flyer-b.jpg" alt="Flyer OSP+ Verso" loading="lazy">
                     </div>
                 </div>
             </div>
 
             <div class="carte-actions" style="margin-top: 25px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
-                <button class="btn-carte-action btn-tourner" onclick="toggleFlipFlyer()">🔄 Tourner</button>
-                <button class="btn-carte-action btn-telecharger" onclick="downloadFlyer()">⬇️ Télécharger</button>
-                <button class="btn-carte-action btn-imprimer" onclick="printFlyer()">🖨️ Imprimer</button>
+                <button type="button" class="btn-carte-action btn-tourner" onclick="toggleFlipFlyer()">🔄 Tourner</button>
+                <button type="button" class="btn-carte-action btn-telecharger" onclick="downloadFlyer()">⬇️ Télécharger</button>
+                <button type="button" class="btn-carte-action btn-imprimer" onclick="printFlyer()">🖨️ Imprimer</button>
             </div>
         </div>
     </div>
 
-    <div id="imageModal" class="modal">
+    <div id="imageModal" class="modal" onclick="if(event.target === this) closeImageModal();">
+        <button type="button" id="btnToggleModalFullscreen" class="btn-modal-fullscreen-toggle" onclick="toggleModalNativeFullscreen()">🔍 Plein écran</button>
         <span class="close-modal" onclick="closeImageModal()" style="color: white; font-size: 50px; right: 30px; top: 15px;" role="button" tabindex="0" aria-label="Fermer la fenêtre">×</span>
-        <img class="modal-content-img" id="fullSizeImage">
+        <img class="modal-content-img" id="fullSizeImage" alt="Aperçu agrandi">
     </div>
 
     <div id="customConfirmModal" class="modal" style="z-index: 3000;">
         <div class="modal-content small" style="padding: 30px; text-align: center;">
             <h3 id="customConfirmTitle" style="color: var(--bleu); margin-bottom: 15px; border-bottom: 2px solid var(--vert); padding-bottom: 10px;">Question</h3>
             <p id="customConfirmMessage" style="font-size: 0.95rem; color: #555; margin-bottom: 25px; line-height: 1.5;"></p>
-            <div id="customConfirmButtons" style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
-                </div>
+            <div id="customConfirmButtons" style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;"></div>
         </div>
     </div>
 
@@ -1649,9 +1650,9 @@
                         <span style="font-size: 0.8rem; font-weight: normal; margin-top: 5px; opacity: 0.9;">Gratuitement</span>
                     </button>
 
-                    <a href="https://wa.me/33745027624" target="_blank" class="btn-submit-form" style="margin-top: 0; background: #25d366; text-decoration: none; padding: 15px 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.3; color: white;">
+                    <a href="https://wa.me/33745027624" target="_blank" rel="noopener noreferrer" class="btn-submit-form" style="margin-top: 0; background: #25d366; text-decoration: none; padding: 15px 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.3; color: white;">
                         <span style="font-size: 1.1rem; display: flex; align-items: center; gap: 5px;">
-                            <img src="https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg" alt="WhatsApp" style="width: 18px; filter: brightness(0) invert(1);"> WHATSAPP
+                            <img src="https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg" alt="WhatsApp" loading="lazy" style="width: 18px; filter: brightness(0) invert(1);"> WHATSAPP
                         </span>
                         <span style="font-size: 0.8rem; font-weight: normal; margin-top: 5px;">07 45 02 76 24</span>
                     </a>
@@ -1713,9 +1714,7 @@
         </div>
     </div>
     
-    <!-- ========================================== -->
     <!-- MODAL PARTENAIRES B2B -->
-    <!-- ========================================== -->
     <div id="b2bModal" class="modal">
         <div class="modal-content small" style="padding: 30px; text-align: left;">
             <span class="close-modal" onclick="closeB2bModal()" role="button" tabindex="0" aria-label="Fermer la fenêtre">×</span>
@@ -1802,7 +1801,6 @@
 
     <!-- CONTENEUR DES BULLES FLOTTANTES -->
     <div class="floating-buttons-container">
-        <!-- Bulle E-mail -->
         <a href="mailto:contact@ospplus.com" class="floating-btn mail-btn" aria-label="Envoyer un e-mail">
             <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
@@ -1810,16 +1808,12 @@
             </svg>
         </a>
 
-        <!-- Bulle Avis Google -->
-        <a href="https://g.page/r/CdNdWcfjRCyYECE/review" target="_blank" class="floating-btn google-btn" aria-label="Laisser un avis sur Google">
+        <a href="https://g.page/r/CdNdWcfjRCyYECE/review" target="_blank" rel="noopener noreferrer" class="floating-btn google-btn" aria-label="Laisser un avis sur Google">
             <span style="font-size: 1.3rem; line-height: 1;">⭐</span>
         </a>
 
-        <!-- Bulle Facebook désactivée tant que l'URL de la page pro n'est pas renseignée (évite de renvoyer vers l'accueil générique facebook.com) -->
-
-        <!-- Bulle WhatsApp -->
-        <a href="https://wa.me/33745027624" target="_blank" class="floating-btn whatsapp-btn" aria-label="Nous contacter sur WhatsApp">
-            <img src="https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg" alt="WhatsApp">
+        <a href="https://wa.me/33745027624" target="_blank" rel="noopener noreferrer" class="floating-btn whatsapp-btn" aria-label="Nous contacter sur WhatsApp">
+            <img src="https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg" alt="WhatsApp" loading="lazy">
         </a>
     </div>
 
@@ -1832,5 +1826,23 @@
        });
     </script>
     <script defer src="script.js"></script>
+    <script>
+       document.addEventListener('DOMContentLoaded', function() {
+           const targetPrefixes = ['hero-visite-estimation', 'hero-vitrerie-textiles', 'hero-pro-particulier', 'hero-autos-sepultures', 'osp-o-occitanie-oxygene', 'osp-s-service-serenite', 'osp-p-proprete-perfection', 'osp-plus-performance'];
+           const altExts = ['.jpg.jpg', '.jpeg', '.JPG', '.JPEG', '.png', '.PNG', '.jpg.png', '.jpg.jpeg', '.webp'];
+           document.querySelectorAll('img').forEach(function(img) {
+               const rawSrc = img.getAttribute('src') || '';
+               const base = rawSrc.replace(/\.(jpg|jpeg|png|webp)$/i, '');
+               if (targetPrefixes.includes(base)) {
+                   let idx = 0;
+                   img.addEventListener('error', function() {
+                       if (idx < altExts.length) {
+                           img.src = base + altExts[idx++];
+                       }
+                   });
+               }
+           });
+       });
+    </script>
 </body>
 </html>

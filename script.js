@@ -1,3 +1,4 @@
+window.__ospScriptLoaded = true;
 // ==========================================
 // 🌐 DÉTECTION GLOBALE DE LA LANGUE
 // ==========================================
@@ -492,16 +493,17 @@ window.activePromoCodeDevis = "";
 window.currentTotalValue = 0;
 window.originalTotalValue = 0; 
 
-const DISTANCE_AGGLO_AR = 30;        // ≤ 30 km A/R (~15 km aller) : Toulouse & agglomération (offert)
-const DISTANCE_PERIPHERIE_AR = 60;   // 30 à 60 km A/R (~30 km autour de Toulouse) : Forfait périphérie proche
-const FORFAIT_PERIPHERIE = 25.00;    // Forfait tout compris (essence + usure + péage éventuel)
-const SEUIL_OFFERT_PERIPHERIE = 250; // Forfait offert dès 250 € de prestation
+const DISTANCE_AGGLO_AR = 30;          // ≤ 30 km A/R : Toulouse & agglomération (offert)
+const DISTANCE_MAX_STANDARD_AR = 150;  // Jusqu'à 150 km A/R en Occitanie
+const TARIF_KM_HORS_AGGLO = 2.50;      // 2,50 € / km hors agglomération si prestation < 300 €
+const SEUIL_OFFERT_PERIPHERIE = 300;   // Déplacement offert dès 300 € de prestation
 const LAT_OSP_WILSON = 43.60446;
 const LON_OSP_WILSON = 1.44594;
 const DEPTS_OCCITANIE = ['31', '09', '11', '12', '30', '32', '34', '46', '48', '65', '66', '81', '82'];
 
 window.fraisDeplacementKilometrique = 0;
-window.fraisDeplacementBase = 0; 
+window.fraisDeplacementBase = 0;
+    window.distanceTrajetAR = 0; 
 window.horsZoneStandard = false;
 window.distanceVerifiee = false;
 window.adresseReconnueGeo = "";
@@ -628,9 +630,11 @@ async function testerEligibiliteRapide() {
         if (res.distanceAllerRetour <= DISTANCE_AGGLO_AR) {
             titreRes = "✅ Déplacement 100 % OFFERT !";
             messageRes = `📍 Commune reconnue : <strong>${res.communeAffichee}</strong> (~${res.distanceAllerSimple} km de Toulouse).<br><br>🎉 Vous êtes dans notre zone principale Toulouse &amp; agglomération : <strong>aucuns frais de déplacement</strong> !`;
-        } else if (res.distanceAllerRetour <= DISTANCE_PERIPHERIE_AR) {
-            titreRes = "📍 Zone Périphérie Proche";
-            messageRes = `📍 Commune reconnue : <strong>${res.communeAffichee}</strong> (~${res.distanceAllerSimple} km de Toulouse).<br><br>🚗 Un forfait unique tout compris de <strong>${FORFAIT_PERIPHERIE.toFixed(2)} €</strong> s'applique.<br><br>🎁 <strong>Bon à savoir :</strong> Ce forfait est <strong>100 % OFFERT dès ${SEUIL_OFFERT_PERIPHERIE} €</strong> de prestation !`;
+        } else if (res.distanceAllerRetour <= DISTANCE_MAX_STANDARD_AR) {
+            const kmFact = Math.max(0, Math.round((res.distanceAllerRetour - DISTANCE_AGGLO_AR) * 10) / 10);
+            const montantDep = (kmFact * TARIF_KM_HORS_AGGLO).toFixed(2);
+            titreRes = "📍 Au-delà de l'agglomération";
+            messageRes = `📍 Commune reconnue : <strong>${res.communeAffichee}</strong> (~${res.distanceAllerSimple} km de Toulouse, ${res.distanceAllerRetour} km A/R).<br><br>🚗 Tarif hors agglomération : <strong>${TARIF_KM_HORS_AGGLO.toFixed(2)} € / km</strong> (${kmFact} km comptés hors agglo = <strong>${montantDep} €</strong> si prestation &lt; ${SEUIL_OFFERT_PERIPHERIE} €).<br><br>🎁 <strong>Bon à savoir :</strong> Déplacement <strong>100 % OFFERT dès ${SEUIL_OFFERT_PERIPHERIE} €</strong> de prestation !`;
         } else {
             titreRes = "⚠️ Hors secteur standard";
             messageRes = `📍 Commune reconnue : <strong>${res.communeAffichee}</strong> (~${res.distanceAllerSimple} km de Toulouse, au-delà de ~30 km).<br><br>📋 L'intervention reste possible ! Les frais de déplacement feront simplement l'objet d'un <strong>chiffrage personnalisé sur devis</strong>.`;
@@ -669,6 +673,7 @@ function resetDistanceCalc() {
     }
     window.fraisDeplacementKilometrique = 0;
     window.fraisDeplacementBase = 0;
+    window.distanceTrajetAR = 0;
     window.horsZoneStandard = false;
     window.distanceVerifiee = false;
     window.adresseReconnueGeo = "";
@@ -715,22 +720,28 @@ async function calculerEligibilite() {
         window.distanceVerifiee = true;
         window.adresseReconnueGeo = `${res.communeAffichee} (~${res.distanceAllerSimple} km de Toulouse)`;
 
+        window.distanceTrajetAR = res.distanceAllerRetour;
         if (res.distanceAllerRetour <= DISTANCE_AGGLO_AR) {
             window.fraisDeplacementBase = 0;
+    window.distanceTrajetAR = 0;
             window.horsZoneStandard = false;
             if (msgBox) {
                 msgBox.className = 'distance-result-msg success';
                 msgBox.innerHTML = `✅ <strong>Agglomération toulousaine (${res.communeAffichee}) !</strong><br>🎉 Déplacement <strong>100 % offert</strong>.`;
             }
-        } else if (res.distanceAllerRetour <= DISTANCE_PERIPHERIE_AR) {
-            window.fraisDeplacementBase = FORFAIT_PERIPHERIE;
+        } else if (res.distanceAllerRetour <= DISTANCE_MAX_STANDARD_AR) {
+            const kmFact = Math.max(0, Math.round((res.distanceAllerRetour - DISTANCE_AGGLO_AR) * 10) / 10);
+            const montantDep = Number((kmFact * TARIF_KM_HORS_AGGLO).toFixed(2));
+            window.distanceTrajetAR = res.distanceAllerRetour;
+            window.fraisDeplacementBase = montantDep;
             window.horsZoneStandard = false;
             if (msgBox) {
                 msgBox.className = 'distance-result-msg warning';
-                msgBox.innerHTML = `📍 <strong>Périphérie proche (${res.communeAffichee}, ~${res.distanceAllerSimple} km) :</strong> forfait déplacement tout compris de <strong>${FORFAIT_PERIPHERIE.toFixed(2)} €</strong> (<em>offert dès ${SEUIL_OFFERT_PERIPHERIE} € de prestation</em>).`;
+                msgBox.innerHTML = `📍 <strong>Au-delà de l'agglomération (${res.communeAffichee}, ${res.distanceAllerRetour} km A/R) :</strong> <strong>${TARIF_KM_HORS_AGGLO.toFixed(2)} € / km</strong> (${kmFact} km = <strong>${montantDep.toFixed(2)} €</strong>, <em>offert dès ${SEUIL_OFFERT_PERIPHERIE} € de prestation</em>).`;
             }
         } else {
             window.fraisDeplacementBase = 0;
+    window.distanceTrajetAR = 0;
             window.horsZoneStandard = true;
             if (msgBox) {
                 msgBox.className = 'distance-result-msg error';
@@ -2765,90 +2776,159 @@ function calculatePrice() {
         subTotals.chantier += (costChantier * exactMultiplier);
     }
 
-    // --- 7. REGROUPEMENT ET TOTAL ---
+
+function computePricingBreakdown(subTotals, activeList, options = {}) {
+    const isHolidayPromoActive = Boolean(options.holidayPromoActive);
+    const isBlackFriday = Boolean(options.isBlackFriday);
+    const currentMonth = typeof options.currentMonth === 'number' ? options.currentMonth : new Date().getMonth();
+    const rawPromoDevis = options.promoDiscountDevis || 0;
+    const appliedClientDiscount = options.clientDiscount || 0;
+    const fraisDeplacementBase = options.fraisDeplacementBase || 0;
+    const fraisDeplacementKilometrique = options.fraisDeplacementKilometrique || 0;
+    const horsZoneStandard = Boolean(options.horsZoneStandard);
+    const seuilOffertPeripherie = options.seuilOffertPeripherie || 250;
+
+    const totalPrestations =
+        (subTotals.vitrerie || 0) +
+        (subTotals.shampouinage || 0) +
+        (subTotals.vehicule || 0) +
+        (subTotals.bureaux || 0) +
+        (subTotals.sepulture || 0) +
+        (subTotals.evenements || 0) +
+        (subTotals.chantier || 0);
+
+    let vedetteServiceId = null;
+    let vedetteDiscount = 0;
+    const resteDiscount = isHolidayPromoActive ? (isBlackFriday ? 0.25 : 0.10) : 0;
+
+    if (isHolidayPromoActive) {
+        if (isBlackFriday) { vedetteServiceId = null; vedetteDiscount = 0.25; }
+        else if (currentMonth === 5) { vedetteServiceId = 'vehicule'; vedetteDiscount = 0.30; }
+        else if (currentMonth === 4) { vedetteServiceId = 'shampouinage'; vedetteDiscount = 0.30; }
+        else if (currentMonth === 7 || currentMonth === 8) { vedetteServiceId = 'bureaux'; vedetteDiscount = 0.30; }
+        else if (currentMonth === 2 || currentMonth === 3) { vedetteServiceId = 'vitrerie'; vedetteDiscount = 0.25; }
+        else if (currentMonth === 9 || currentMonth === 10) { vedetteServiceId = 'sepulture'; vedetteDiscount = 0.25; }
+        else if (currentMonth === 11 || currentMonth === 0) { vedetteServiceId = 'shampouinage'; vedetteDiscount = 0.25; }
+        else { vedetteServiceId = null; vedetteDiscount = 0.10; }
+    }
+
+    let appliedPromoDevis = rawPromoDevis;
+    let count10 = 0;
+    if (appliedPromoDevis === 0.10) count10++;
+    if (appliedClientDiscount === 0.10) count10++;
+    if (resteDiscount === 0.10) count10++;
+    const conflict10 = count10 >= 2;
+    if (conflict10) {
+        appliedPromoDevis = 0;
+    }
+
+    const hasVedetteActive = Boolean(isHolidayPromoActive && vedetteServiceId && activeList.includes(vedetteServiceId));
+    const perService = {};
+    let totalDiscountAmount = 0;
+
+    Object.keys(subTotals).forEach((srv) => {
+        const base = Number(subTotals[srv]) || 0;
+        let disc = 0;
+        if (base > 0) {
+            if (hasVedetteActive) {
+                disc += (srv === vedetteServiceId) ? (base * vedetteDiscount) : (base * resteDiscount);
+            } else if (resteDiscount > 0) {
+                disc += base * resteDiscount;
+            }
+            const extraRate = (appliedClientDiscount || 0) + (appliedPromoDevis || 0);
+            if (extraRate > 0) {
+                disc += base * extraRate;
+            }
+        }
+        disc = Math.min(base, disc);
+        totalDiscountAmount += disc;
+        perService[srv] = {
+            basePrice: base,
+            discountAmount: disc,
+            finalPrice: Math.max(0, base - disc),
+            effectiveRate: base > 0 ? (disc / base) : 0
+        };
+    });
+
+    const effectiveFraisKm = horsZoneStandard ? 0 : fraisDeplacementKilometrique;
+    const originalTotal = totalPrestations + effectiveFraisKm;
+    const total = Math.max(0, originalTotal - totalDiscountAmount);
+
+    return {
+        totalPrestations,
+        effectiveFraisKm,
+        fraisDeplacementBase,
+        horsZoneStandard,
+        seuilOffertPeripherie,
+        originalTotal,
+        total,
+        totalDiscountAmount,
+        conflict10,
+        vedetteServiceId,
+        vedetteDiscount,
+        resteDiscount,
+        appliedClientDiscount,
+        appliedPromoDevis,
+        perService
+    };
+}
+
+    // --- 7. REGROUPEMENT, DÉPLACEMENT & REMISES UNIFIÉES ---
     let totalPrestations = subTotals.vitrerie + subTotals.shampouinage + subTotals.vehicule + subTotals.bureaux + subTotals.sepulture + subTotals.evenements + subTotals.chantier;
     window.currentSubTotals = subTotals;
     let discountText = "";
 
-    // --- GESTION INTELLIGENTE DU DÉPLACEMENT ---
-    if (window.horsZoneStandard) {
+    const distARCalc = Number(window.distanceTrajetAR) || 0;
+    const kmFacturesCalc = Math.max(0, distARCalc - DISTANCE_AGGLO_AR);
+    const fraisEstimesCalc = Number((kmFacturesCalc * TARIF_KM_HORS_AGGLO).toFixed(2));
+    window.fraisDeplacementBase = fraisEstimesCalc;
+
+    if (window.horsZoneStandard || distARCalc > DISTANCE_MAX_STANDARD_AR) {
         window.fraisDeplacementKilometrique = 0;
         discountText += `<div class="price-discount-text" style="color: #ffcc00;">⚠️ Hors secteur standard : déplacement à chiffrer sur devis</div>`;
-    } else if (window.fraisDeplacementBase > 0 && totalPrestations >= SEUIL_OFFERT_PERIPHERIE) {
-        window.fraisDeplacementKilometrique = 0; // On offre le forfait !
-        discountText += `<div class="price-discount-text" style="color: #e67e22;">🎁 Forfait déplacement offert (dès ${SEUIL_OFFERT_PERIPHERIE} € de prestation)</div>`;
-    } else {
-        window.fraisDeplacementKilometrique = window.fraisDeplacementBase || 0;
-    }
-
-    total = totalPrestations + window.fraisDeplacementKilometrique;
-    let originalTotal = total;
-    window.originalTotalValue = originalTotal;
-
-    // --- 8. LOGIQUE DU SERVICE VEDETTE & REMISES ---
-    let totalDiscountAmount = 0;
-    let conflict10 = false;
-
-    const isBlackFriday = Array.isArray(window.evenementsActifs) && window.evenementsActifs.some(e => e.nom.includes('Black Friday'));
-    let vedetteServiceId = null;
-    let vedetteDiscount = 0;
-    let resteDiscount = window.holidayPromoActive ? (isBlackFriday ? 0.25 : 0.10) : 0; 
-
-    // Détection du mois en cours pour le Service Vedette dans calculatePrice()
-    if (window.holidayPromoActive) {
-        const currentMonth = getSimulatedDate().getMonth();
-        if (isBlackFriday) { vedetteServiceId = null; vedetteDiscount = 0.25; }
-        else if (currentMonth === 5) { vedetteServiceId = 'vehicule'; vedetteDiscount = 0.30; } 
-        else if (currentMonth === 4) { vedetteServiceId = 'shampouinage'; vedetteDiscount = 0.30; } 
-        else if (currentMonth === 7 || currentMonth === 8) { vedetteServiceId = 'bureaux'; vedetteDiscount = 0.30; } 
-        else if (currentMonth === 2 || currentMonth === 3) { vedetteServiceId = 'vitrerie'; vedetteDiscount = 0.25; } 
-        else if (currentMonth === 9 || currentMonth === 10) { vedetteServiceId = 'sepulture'; vedetteDiscount = 0.25; } 
-        else if (currentMonth === 11 || currentMonth === 0) { vedetteServiceId = 'shampouinage'; vedetteDiscount = 0.25; } 
-        else { vedetteServiceId = null; vedetteDiscount = 0.10; }
-    }
-
-    let appliedPromoDevis = window.promoDiscountDevis;
-    let appliedClientDiscount = window.clientDiscount;
-
-    let count10 = 0;
-    if (appliedPromoDevis === 0.10) count10++;
-    if (appliedClientDiscount === 0.10) count10++;
-    if (resteDiscount === 0.10) count10++; 
-
-    if (count10 >= 2) { 
-        conflict10 = true; 
-        appliedPromoDevis = 0; 
-    }
-
-    if (window.holidayPromoActive && vedetteServiceId && activeServices.includes(vedetteServiceId)) {
-        let vedetteAmount = subTotals[vedetteServiceId];
-        let resteAmount = totalPrestations - vedetteAmount;
-
-        totalDiscountAmount += (vedetteAmount * vedetteDiscount);
-        totalDiscountAmount += (resteAmount * resteDiscount);
-
-        if (appliedClientDiscount > 0) totalDiscountAmount += (totalPrestations * appliedClientDiscount);
-        if (appliedPromoDevis > 0) totalDiscountAmount += (totalPrestations * appliedPromoDevis);
-
-        total -= totalDiscountAmount;
-
-        discountText += `<div class="price-discount-text">🌟 Service Vedette (-${vedetteDiscount*100}%)</div>`;
-        if(resteAmount > 0) discountText += `<div class="price-discount-text">✓ Reste de la commande (-${resteDiscount*100}%)</div>`;
-        
-    } else {
-        let totalDiscountPercent = 0;
-        if (appliedClientDiscount > 0) totalDiscountPercent += appliedClientDiscount;
-        if (appliedPromoDevis > 0) totalDiscountPercent += appliedPromoDevis;
-        if (resteDiscount > 0) totalDiscountPercent += resteDiscount;
-
-        if (totalDiscountPercent > 0) {
-            totalDiscountAmount = (totalPrestations * totalDiscountPercent);
-            total -= totalDiscountAmount;
-
-            if (appliedClientDiscount > 0) discountText += `<div class="price-discount-text">✓ Code VIP Fidélité (-${appliedClientDiscount * 100}%)</div>`;
-            if (resteDiscount > 0) discountText += `<div class="price-discount-text">✓ ${isBlackFriday ? 'Offre Black Friday (-25%)' : 'Offre Jour Férié (-10%)'}</div>`;
-            if (appliedPromoDevis > 0) discountText += `<div class="price-discount-text">✓ Code Promo (-${appliedPromoDevis * 100}%)</div>`;
+    } else if (kmFacturesCalc > 0) {
+        if (totalPrestations >= SEUIL_OFFERT_PERIPHERIE) {
+            window.fraisDeplacementKilometrique = 0;
+            discountText += `<div class="price-discount-text" style="color: #e67e22;">🎁 Déplacement offert (dès ${SEUIL_OFFERT_PERIPHERIE} € de prestation)</div>`;
+        } else {
+            window.fraisDeplacementKilometrique = fraisEstimesCalc;
         }
+    } else {
+        window.fraisDeplacementKilometrique = 0;
+    }
+
+    const simNow = getSimulatedDate();
+    const isBlackFriday = Array.isArray(window.evenementsActifs) && window.evenementsActifs.some(e => e.nom.includes('Black Friday'));
+    const breakdown = computePricingBreakdown(subTotals, activeServices, {
+        holidayPromoActive: window.holidayPromoActive,
+        isBlackFriday,
+        currentMonth: simNow.getMonth(),
+        promoDiscountDevis: window.promoDiscountDevis,
+        clientDiscount: window.clientDiscount,
+        fraisDeplacementBase: window.fraisDeplacementBase,
+        fraisDeplacementKilometrique: window.fraisDeplacementKilometrique,
+        horsZoneStandard: window.horsZoneStandard,
+        seuilOffertPeripherie: SEUIL_OFFERT_PERIPHERIE
+    });
+    window.lastPricingBreakdown = breakdown;
+
+    let originalTotal = breakdown.originalTotal;
+    window.originalTotalValue = originalTotal;
+    let totalDiscountAmount = breakdown.totalDiscountAmount;
+    let conflict10 = breakdown.conflict10;
+    total = breakdown.total;
+
+    if (window.holidayPromoActive && breakdown.vedetteServiceId && activeServices.includes(breakdown.vedetteServiceId)) {
+        const vedetteAmount = subTotals[breakdown.vedetteServiceId] || 0;
+        const resteAmount = Math.max(0, totalPrestations - vedetteAmount);
+        discountText += `<div class="price-discount-text">🌟 Service Vedette (-${breakdown.vedetteDiscount * 100}%)</div>`;
+        if (resteAmount > 0) discountText += `<div class="price-discount-text">✓ Reste de la commande (-${breakdown.resteDiscount * 100}%)</div>`;
+        if (breakdown.appliedClientDiscount > 0) discountText += `<div class="price-discount-text">✓ Code VIP Fidélité (-${breakdown.appliedClientDiscount * 100}%)</div>`;
+        if (breakdown.appliedPromoDevis > 0) discountText += `<div class="price-discount-text">✓ Code Promo (-${breakdown.appliedPromoDevis * 100}%)</div>`;
+    } else {
+        if (breakdown.appliedClientDiscount > 0) discountText += `<div class="price-discount-text">✓ Code VIP Fidélité (-${breakdown.appliedClientDiscount * 100}%)</div>`;
+        if (breakdown.resteDiscount > 0) discountText += `<div class="price-discount-text">✓ ${isBlackFriday ? 'Offre Black Friday (-25%)' : 'Offre Jour Férié (-10%)'}</div>`;
+        if (breakdown.appliedPromoDevis > 0) discountText += `<div class="price-discount-text">✓ Code Promo (-${breakdown.appliedPromoDevis * 100}%)</div>`;
     }
 
     if (conflict10) discountText += `<div class="price-min-alert" style="color: #e67e22; margin-top: 5px;">⚠️ Deux réductions de 10% ne sont pas cumulables.</div>`;
@@ -2906,6 +2986,7 @@ function openQuote(baseService) {
     window.bureauxTimeData = { rawMinutes: 0, billedMinutes: 0, minApplied: false, laborCost: 0 };
     window.fraisDeplacementKilometrique = 0;
     window.fraisDeplacementBase = 0;
+    window.distanceTrajetAR = 0;
     window.horsZoneStandard = false;
     window.distanceVerifiee = false;
     window.adresseReconnueGeo = "";
@@ -4142,13 +4223,14 @@ async function submitInteractiveForm() {
             if (window.adresseReconnueGeo) {
                 recap += `📍 Secteur identifié : ${window.adresseReconnueGeo}\n`;
             }
-            if (window.horsZoneStandard) {
-                recap += `⚠️ HORS SECTEUR STANDARD (> 30 km autour de Toulouse) : Frais de déplacement non inclus dans le montant ci-dessous (chiffrage personnalisé sur devis).\n`;
+            if (window.horsZoneStandard || (Number(window.distanceTrajetAR) || 0) > DISTANCE_MAX_STANDARD_AR) {
+                recap += `⚠️ HORS SECTEUR STANDARD (> ${DISTANCE_MAX_STANDARD_AR} km A/R) : Frais de déplacement non inclus dans le montant ci-dessous (chiffrage personnalisé sur devis).\n`;
             } else if (window.fraisDeplacementBase > 0) {
+                const kmFactRecap = Math.max(0, Math.round(((Number(window.distanceTrajetAR) || 0) - DISTANCE_AGGLO_AR) * 10) / 10);
                 if (window.fraisDeplacementKilometrique === 0) {
-                    recap += `🚗 Forfait déplacement périphérie proche (${window.fraisDeplacementBase.toFixed(2)} €) TOTALEMENT OFFERT (dès ${SEUIL_OFFERT_PERIPHERIE} € de prestation)\n`;
+                    recap += `🚗 Déplacement hors agglomération (${kmFactRecap} km × ${TARIF_KM_HORS_AGGLO.toFixed(2)} € = ${window.fraisDeplacementBase.toFixed(2)} €) TOTALEMENT OFFERT (dès ${SEUIL_OFFERT_PERIPHERIE} € de prestation)\n`;
                 } else {
-                    recap += `🚗 Forfait déplacement périphérie proche ajouté : +${window.fraisDeplacementKilometrique.toFixed(2)} €\n`;
+                    recap += `🚗 Déplacement hors agglomération (${kmFactRecap} km × ${TARIF_KM_HORS_AGGLO.toFixed(2)} €) ajouté : +${window.fraisDeplacementKilometrique.toFixed(2)} €\n`;
                 }
             } else {
                 recap += `🚗 Déplacement Toulouse & agglomération : OFFERT (0.00 €)\n`;
@@ -4349,8 +4431,8 @@ function confirmAndSendQuote() {
             <div style="background: #fdf8e4; border-left: 5px solid var(--vert); padding: 25px; border-radius: 8px; text-align: center; margin-top: 20px; animation: fadeInDown 0.5s ease; box-shadow: 0 4px 10px rgba(0,0,0,0.05);">
                 <h3 style="color: var(--bleu); margin-bottom: 15px; font-size: 1.4rem;">🔥 Victime de notre succès !</h3>
                 <p style="color: #444; font-size: 1rem; margin-bottom: 15px; line-height: 1.5;">En raison d'un <strong>très grand nombre de demandes d'estimation</strong> aujourd'hui, notre système automatique est temporairement saturé.</p>
-                <p style="color: #444; font-size: 1rem; margin-bottom: 20px;">Pas d'inquiétude, votre estimation (<strong>${pendingEmailParams.prix}</strong>) a bien été calculée ! Pour ne pas perdre votre demande et la traiter en priorité, contactez-moi directement :</p>
-                <a href="mailto:alexandre.jonot@ospplus.com?subject=Validation estimation prioritaire OSP+ - ${pendingEmailParams.prix}" style="display: inline-block; background: var(--vert); color: white; padding: 12px 25px; border-radius: 5px; text-decoration: none; font-weight: bold; font-size: 1.1rem; margin-bottom: 15px; transition: transform 0.2s;">✉️ alexandre.jonot@ospplus.com</a>
+                <p style="color: #444; font-size: 1rem; margin-bottom: 20px;">Pas d'inquiétude, votre estimation (<strong>${(pendingEmailParams && pendingEmailParams.prix) || ((window.currentTotalValue || 0).toFixed(2) + ' €*')}</strong>) a bien été calculée ! Pour ne pas perdre votre demande et la traiter en priorité, contactez-moi directement :</p>
+                <a href="mailto:alexandre.jonot@ospplus.com?subject=Validation estimation prioritaire OSP+ - ${(pendingEmailParams && pendingEmailParams.prix) || ((window.currentTotalValue || 0).toFixed(2) + ' €*')}" style="display: inline-block; background: var(--vert); color: white; padding: 12px 25px; border-radius: 5px; text-decoration: none; font-weight: bold; font-size: 1.1rem; margin-bottom: 15px; transition: transform 0.2s;">✉️ alexandre.jonot@ospplus.com</a>
                 <p style="color: var(--bleu); font-weight: 800; font-size: 1.1rem; margin-top: 5px;">📞 Ou par téléphone au 07 45 02 76 24</p>
             </div>`;
         form.parentNode.insertBefore(surchargeMessage, form);
@@ -4506,7 +4588,59 @@ function openImageModal(imageSource) {
     document.getElementById("fullSizeImage").src = imageSource; 
     document.getElementById("imageModal").style.display = "flex"; 
 }
-function closeImageModal() { document.getElementById("imageModal").style.display = "none"; }
+function closeImageModal() { const m = document.getElementById("imageModal"); if (m) { m.style.display = "none"; m.classList.remove("fullscreen-active"); } if (document.fullscreenElement && document.exitFullscreen) { document.exitFullscreen().catch(() => {}); } }
+
+function openCardFullscreen(event, imageSource) {
+    if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+    }
+    const modal = document.getElementById("imageModal");
+    const imgEl = document.getElementById("fullSizeImage");
+    if (!modal || !imgEl) return;
+    imgEl.src = imageSource;
+    modal.classList.add("fullscreen-active");
+    modal.style.display = "flex";
+    const targetToFullscreen = modal;
+    if (targetToFullscreen.requestFullscreen) {
+        targetToFullscreen.requestFullscreen().catch(() => {});
+    } else if (targetToFullscreen.webkitRequestFullscreen) {
+        targetToFullscreen.webkitRequestFullscreen();
+    }
+}
+
+function toggleModalNativeFullscreen() {
+    const modal = document.getElementById("imageModal");
+    const btn = document.getElementById("btnToggleModalFullscreen");
+    if (!modal) return;
+    if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+        modal.classList.add("fullscreen-active");
+        if (modal.requestFullscreen) {
+            modal.requestFullscreen().catch(() => {});
+        } else if (modal.webkitRequestFullscreen) {
+            modal.webkitRequestFullscreen();
+        }
+        if (btn) btn.innerHTML = "✖ Quitter plein écran";
+    } else {
+        if (document.exitFullscreen) {
+            document.exitFullscreen().catch(() => {});
+        } else if (document.webkitExitFullscreen) {
+            document.webkitExitFullscreen();
+        }
+        modal.classList.remove("fullscreen-active");
+        if (btn) btn.innerHTML = "🔍 Plein écran";
+    }
+}
+
+document.addEventListener("fullscreenchange", () => {
+    const modal = document.getElementById("imageModal");
+    const btn = document.getElementById("btnToggleModalFullscreen");
+    if (!document.fullscreenElement) {
+        if (modal) modal.classList.remove("fullscreen-active");
+        if (btn) btn.innerHTML = "🔍 Plein écran";
+    }
+});
+
 
 // ==========================================
 // ⌨️ ACCESSIBILITÉ : NAVIGATION AU CLAVIER
@@ -4908,45 +5042,34 @@ function closeCartModal() {
 
 function renderCart() {
     const container = document.getElementById('cartContent');
+    if (!container) return;
+
     if (!window.currentSubTotals || activeServices.length === 0) {
         container.innerHTML = '<p style="text-align:center; color:#888; font-weight:bold; margin-top:20px;">Votre panier est vide.</p>';
         return;
     }
 
-    let html = '';
-    
-    // Retrouver les pourcentages de promo actifs
-    const currentMonth = getSimulatedDate().getMonth();
+    const simNow = getSimulatedDate();
     const isBlackFridayCart = Array.isArray(window.evenementsActifs) && window.evenementsActifs.some(e => e.nom.includes('Black Friday'));
-    let vedetteServiceId = null;
-    let vedetteDiscount = 0;
-    let resteDiscount = window.holidayPromoActive ? (isBlackFridayCart ? 0.25 : 0.10) : 0;
-    
-    if (window.holidayPromoActive) {
-        if (isBlackFridayCart) { vedetteServiceId = null; vedetteDiscount = 0.25; }
-        else if (currentMonth === 5) { vedetteServiceId = 'vehicule'; vedetteDiscount = 0.30; } 
-        else if (currentMonth === 4) { vedetteServiceId = 'shampouinage'; vedetteDiscount = 0.30; } 
-        else if (currentMonth === 7 || currentMonth === 8) { vedetteServiceId = 'bureaux'; vedetteDiscount = 0.30; }
-        else if (currentMonth === 2 || currentMonth === 3) { vedetteServiceId = 'vitrerie'; vedetteDiscount = 0.25; } 
-        else if (currentMonth === 9 || currentMonth === 10) { vedetteServiceId = 'sepulture'; vedetteDiscount = 0.25; } 
-        else if (currentMonth === 11 || currentMonth === 0) { vedetteServiceId = 'shampouinage'; vedetteDiscount = 0.25; } 
-        else { vedetteServiceId = null; vedetteDiscount = 0.10; }
-    }
+    const breakdown = computePricingBreakdown(window.currentSubTotals, activeServices, {
+        holidayPromoActive: window.holidayPromoActive,
+        isBlackFriday: isBlackFridayCart,
+        currentMonth: simNow.getMonth(),
+        promoDiscountDevis: window.promoDiscountDevis,
+        clientDiscount: window.clientDiscount,
+        fraisDeplacementBase: window.fraisDeplacementBase,
+        fraisDeplacementKilometrique: window.fraisDeplacementKilometrique,
+        horsZoneStandard: window.horsZoneStandard,
+        seuilOffertPeripherie: SEUIL_OFFERT_PERIPHERIE
+    });
 
-    let appliedPromoDevis = window.promoDiscountDevis;
-    let appliedClientDiscount = window.clientDiscount;
-    let count10 = 0;
-    if (appliedPromoDevis === 0.10) count10++;
-    if (appliedClientDiscount === 0.10) count10++;
-    if (resteDiscount === 0.10) count10++; 
-    if (count10 >= 2) { appliedPromoDevis = 0; } // Conflit des 10% bloqué
-
+    let html = '';
     const availableServicesNames = {
         'vitrerie': '🪟 Vitrerie', 'shampouinage': '🛋️ Textiles', 'vehicule': '🚗 Véhicule',
         'bureaux': '🏢 Locaux', 'sepulture': '🪦 Sépultures', 'evenements': '🎉 Événements', 'chantier': '🚧 Chantier'
     };
 
-    let pendingRoomsCart = Array.from(document.querySelectorAll('.structured-room-card')).filter(c => c.getAttribute('data-room-status') !== 'validated');
+    const pendingRoomsCart = Array.from(document.querySelectorAll('.structured-room-card')).filter(c => c.getAttribute('data-room-status') !== 'validated');
     if (pendingRoomsCart.length > 0) {
         html += `
         <div style="background: #fadbd8; border: 2px solid #e74c3c; color: #c0392b; border-radius: 8px; padding: 12px; margin-bottom: 14px; font-size: 0.85rem; line-height: 1.4;">
@@ -4959,41 +5082,15 @@ function renderCart() {
     let grandTotalReduit = 0;
 
     activeServices.forEach(srv => {
-        let basePrice = window.currentSubTotals[srv] || 0;
-        if (basePrice === 0) return;
+        const line = breakdown.perService[srv];
+        if (!line || line.basePrice <= 0) return;
 
-        grandTotalNormal += basePrice;
-        let finalPrice = basePrice;
-        let promoText = "Aucune promo";
-        let promoAmount = 0;
+        grandTotalNormal += line.basePrice;
+        grandTotalReduit += line.finalPrice;
 
-        if (window.holidayPromoActive && vedetteServiceId && activeServices.includes(vedetteServiceId)) {
-            if (srv === vedetteServiceId) {
-                promoAmount = vedetteDiscount;
-                promoText = `Vedette (-${vedetteDiscount*100}%)`;
-            } else {
-                promoAmount = resteDiscount;
-                promoText = `Globale (-${resteDiscount*100}%)`;
-            }
-            if (appliedClientDiscount > 0) { promoAmount += appliedClientDiscount; promoText += ` + VIP`; }
-            if (appliedPromoDevis > 0) { promoAmount += appliedPromoDevis; promoText += ` + Code`; }
-        } else {
-            if (appliedClientDiscount > 0) promoAmount += appliedClientDiscount;
-            if (appliedPromoDevis > 0) promoAmount += appliedPromoDevis;
-            if (resteDiscount > 0) promoAmount += resteDiscount;
-            
-            if (promoAmount > 0) {
-                let tags = [];
-                if (appliedClientDiscount > 0) tags.push(`VIP`);
-                if (resteDiscount > 0) tags.push(isBlackFridayCart ? `Black Friday` : `Férié`);
-                if (appliedPromoDevis > 0) tags.push(`Code`);
-                promoText = tags.join(' + ') + ` (-${promoAmount*100}%)`;
-            }
-        }
-
-        finalPrice = basePrice - (basePrice * promoAmount);
-        grandTotalReduit += finalPrice;
-        let srvName = availableServicesNames[srv] || srv;
+        const pctDisplay = Math.round(line.effectiveRate * 100);
+        const promoText = line.discountAmount > 0 ? `Remise appliquée (-${pctDisplay}%)` : 'Aucune promo';
+        const srvName = availableServicesNames[srv] || srv;
 
         html += `
         <div style="background: white; border: 1px solid #ccc; border-radius: 8px; padding: 12px; margin-bottom: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
@@ -5008,20 +5105,19 @@ function renderCart() {
             </div>` : ''}
             <div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 4px; color: #555;">
                 <span>Prix normal :</span>
-                <span style="${promoAmount > 0 ? 'text-decoration: line-through;' : ''}">${basePrice.toFixed(2)} €</span>
+                <span style="${line.discountAmount > 0 ? 'text-decoration: line-through;' : ''}">${line.basePrice.toFixed(2)} €</span>
             </div>
-            <div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 4px; color: ${promoAmount > 0 ? 'var(--vert)' : '#aaa'}; font-weight: bold;">
+            <div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 4px; color: ${line.discountAmount > 0 ? 'var(--vert)' : '#aaa'}; font-weight: bold;">
                 <span>Promo en cours :</span>
                 <span>${promoText}</span>
             </div>
             <div style="display: flex; justify-content: space-between; font-size: 1rem; font-weight: 900; color: var(--bleu); margin-top: 5px;">
                 <span>Total estimation :</span>
-                <span>${finalPrice.toFixed(2)} €</span>
+                <span>${line.finalPrice.toFixed(2)} €</span>
             </div>
         </div>`;
     });
 
-    // Frais de déplacement & Alerte Hors secteur
     if (window.horsZoneStandard) {
         html += `
         <div style="background: #fadbd8; border: 2px dashed #c0392b; border-radius: 8px; padding: 12px; margin-bottom: 12px;">
@@ -5031,30 +5127,30 @@ function renderCart() {
             </div>
         </div>`;
     } else if (window.fraisDeplacementBase > 0) {
-        let depPrice = window.fraisDeplacementBase;
-        let depFinal = window.fraisDeplacementKilometrique;
+        const depPrice = window.fraisDeplacementBase;
+        const depFinal = window.fraisDeplacementKilometrique;
+        const kmFactCart = Math.max(0, Math.round(((Number(window.distanceTrajetAR) || 0) - DISTANCE_AGGLO_AR) * 10) / 10);
         grandTotalNormal += depPrice;
         grandTotalReduit += depFinal;
-        
+
         html += `
         <div style="background: #fff8e1; border: 1px dashed #e67e22; border-radius: 8px; padding: 12px; margin-bottom: 12px;">
-            <div style="font-weight: 800; color: #d35400; margin-bottom: 5px; font-size: 0.95rem;">🚗 Forfait déplacement (Périphérie proche)</div>
+            <div style="font-weight: 800; color: #d35400; margin-bottom: 5px; font-size: 0.95rem;">🚗 Déplacement hors agglomération (${kmFactCart} km × ${TARIF_KM_HORS_AGGLO.toFixed(2)} €)</div>
             <div style="display: flex; justify-content: space-between; font-size: 0.85rem; color: #555;">
-                <span>Forfait tout compris :</span>
+                <span>Frais estimés :</span>
                 <span style="${depFinal === 0 ? 'text-decoration: line-through;' : ''}">${depPrice.toFixed(2)} €</span>
             </div>
             ${depFinal === 0 ? `<div style="font-size: 0.85rem; color: var(--vert); font-weight: bold; margin-top: 3px; text-align: right;">OFFERT (dès ${SEUIL_OFFERT_PERIPHERIE} € de prestation)</div>` : ''}
         </div>`;
     }
 
-    // Grand Total Final
     html += `
     <div style="background: var(--bleu); color: white; border-radius: 8px; padding: 15px; margin-top: 20px; box-shadow: 0 4px 10px rgba(26,60,108,0.4);">
         <div style="display: flex; justify-content: space-between; font-size: 1.3rem; font-weight: 900;">
             <span>TOTAL GÉNÉRAL :</span>
-            <span>${grandTotalReduit.toFixed(2)} €</span>
+            <span>${breakdown.total.toFixed(2)} €</span>
         </div>
-        ${grandTotalNormal > grandTotalReduit ? `<div style="text-align: right; font-size: 0.85rem; color: #9ab0ca; margin-top: 5px;">(au lieu de ${grandTotalNormal.toFixed(2)} €)</div>` : ''}
+        ${grandTotalNormal > breakdown.total ? `<div style="text-align: right; font-size: 0.85rem; color: #9ab0ca; margin-top: 5px;">(au lieu de ${grandTotalNormal.toFixed(2)} €)</div>` : ''}
     </div>`;
 
     container.innerHTML = html;
@@ -5089,3 +5185,12 @@ function removeServiceFromQuote(serviceId) {
     updateCrossSellButtons();
     renderCart(); // On rafraîchit le visuel du panier
 }
+
+document.addEventListener('keydown', function(event) {
+    if (event.key === 'Escape') {
+        ['customConfirmModal', 'planningModal', 'levelModal', 'cartModal', 'clientModal', 'carteModal', 'flyerModal', 'b2bModal', 'callbackModal', 'mentionsModal', 'imageModal'].forEach(function(id) {
+            const el = document.getElementById(id);
+            if (el && el.style.display === 'flex') el.style.display = 'none';
+        });
+    }
+});

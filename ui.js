@@ -43,3 +43,4 @@ export function toggleModal(modalId, forceState) {
     const modal = document.getElementById(modalId);
     if(modal) modal.style.display = forceState ? 'flex' : 'none';
 }
+
