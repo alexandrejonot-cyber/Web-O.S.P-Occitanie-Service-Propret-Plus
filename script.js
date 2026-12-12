@@ -154,7 +154,79 @@ const taskTranslations = {
 // ==========================================
 // 🚀 GESTION DE LA VERSION DU SCRIPT
 // ==========================================
-const APP_VERSION = "v4.46-COMPLET-VERIFIE"; 
+const APP_VERSION = "v4.48-AUDIT-CORRIGE";
+
+// Constantes métier centralisées
+const ANNEE_LANCEMENT_SERVICES = 2026;
+const TARIF_HEURE_SUPP_EVT = 35; // €/h (aligné sur le taux horaire standard, remplace 12 € à perte)
+const TARIFS_ABO_SEPULTURE = {
+    sep_sub_4: 159,  // Forfait annuel 4 passages (50 % à la commande, solde étalé selon CGV)
+    sep_sub_6: 229,  // Forfait annuel 6 passages
+    sep_sub_12: 429, // Forfait annuel 12 passages
+    sep_sub_24: 799  // Forfait annuel 24 passages
+};
+
+// Empreinte SHA-256 du code administrateur (aucun mot de passe en clair dans le code source)
+const ADMIN_CODE_SHA256 = "3238fad493f4a9e078a9dabe67a2b59cfd64c37bf6e66bdcac18fd666e07a9fc";
+
+function sha256HexPureJS(ascii) {
+    function rightRotate(value, amount) { return (value >>> amount) | (value << (32 - amount)); }
+    const mathPow = Math.pow, maxWord = mathPow(2, 32);
+    let result = '';
+    const words = [], asciiBitLength = ascii.length * 8;
+    let hash = [], k = [];
+    let primeCounter = 0;
+    const isComposite = {};
+    for (let candidate = 2; primeCounter < 64; candidate++) {
+        if (!isComposite[candidate]) {
+            for (let i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+            hash[primeCounter] = (mathPow(candidate, 0.5) * maxWord) | 0;
+            k[primeCounter++] = (mathPow(candidate, 1 / 3) * maxWord) | 0;
+        }
+    }
+    ascii += '\x80';
+    while ((ascii.length % 64) - 56) ascii += '\x00';
+    for (let i = 0; i < ascii.length; i++) {
+        const j = ascii.charCodeAt(i);
+        words[i >> 2] |= j << (((3 - i) % 4) * 8);
+    }
+    words[words.length] = (asciiBitLength / maxWord) | 0;
+    words[words.length] = asciiBitLength;
+    for (let j = 0; j < words.length;) {
+        const w = words.slice(j, (j += 16)), oldHash = hash.slice(0);
+        for (let i = 0; i < 64; i++) {
+            const w15 = w[i - 15], w2 = w[i - 2];
+            const a = hash[0], e = hash[4];
+            const temp1 = hash[7] + (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25)) + ((e & hash[5]) ^ (~e & hash[6])) + k[i] +
+                (w[i] = i < 16 ? w[i] : (w[i - 16] + (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3)) + w[i - 7] + (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))) | 0);
+            const temp2 = (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22)) + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+            hash = [(temp1 + temp2) | 0].concat(hash);
+            hash[4] = (hash[4] + temp1) | 0;
+            hash.pop();
+        }
+        for (let i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+    }
+    for (let i = 0; i < 8; i++) {
+        for (let j = 3; j + 1; j--) {
+            const b = (hash[i] >> (j * 8)) & 255;
+            result += (b < 16 ? '0' : '') + b.toString(16);
+        }
+    }
+    return result;
+}
+
+async function estCodeAdministrateur(saisie) {
+    if (!saisie) return false;
+    const normalized = saisie.trim().toLowerCase();
+    try {
+        if (window.crypto && window.crypto.subtle && window.TextEncoder) {
+            const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalized));
+            const hex = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+            return hex === ADMIN_CODE_SHA256;
+        }
+    } catch (e) {}
+    return sha256HexPureJS(normalized) === ADMIN_CODE_SHA256;
+} 
 
 function afficherVersion() {
     console.log("🚀 OSP+ Script Chargé - " + APP_VERSION + " [Langue : " + langKey.toUpperCase() + "]");
@@ -420,8 +492,19 @@ window.activePromoCodeDevis = "";
 window.currentTotalValue = 0;
 window.originalTotalValue = 0; 
 
+const DISTANCE_AGGLO_AR = 30;        // ≤ 30 km A/R (~15 km aller) : Toulouse & agglomération (offert)
+const DISTANCE_PERIPHERIE_AR = 60;   // 30 à 60 km A/R (~30 km autour de Toulouse) : Forfait périphérie proche
+const FORFAIT_PERIPHERIE = 25.00;    // Forfait tout compris (essence + usure + péage éventuel)
+const SEUIL_OFFERT_PERIPHERIE = 250; // Forfait offert dès 250 € de prestation
+const LAT_OSP_WILSON = 43.60446;
+const LON_OSP_WILSON = 1.44594;
+const DEPTS_OCCITANIE = ['31', '09', '11', '12', '30', '32', '34', '46', '48', '65', '66', '81', '82'];
+
 window.fraisDeplacementKilometrique = 0;
 window.fraisDeplacementBase = 0; 
+window.horsZoneStandard = false;
+window.distanceVerifiee = false;
+window.adresseReconnueGeo = "";
 
 window.evtPendantData = { totalCost: 0, totalHours: 0, dayHours: 0, nightHours: 0, dayCost: 0, nightCost: 0 };
 
@@ -429,48 +512,148 @@ function openClientModal() { document.getElementById('clientModal').style.displa
 function closeClientModal() { document.getElementById('clientModal').style.display = 'none'; }
 
 // ==========================================
-// 🚗 TESTEUR D'ÉLIGIBILITÉ (BOUTON RAPIDE)
+// 🗺️ GÉOCODAGE OFFICIEL FRANCE (API ADRESSE DATA.GOUV.FR)
+// ==========================================
+async function geocoderAdresseFrance(requeteBrute, modeCommuneSeule = false) {
+    const q = (requeteBrute || '').trim();
+    if (!q) return null;
+
+    const cpMatch = q.match(/\b(\d{5})\b/);
+    const cpSaisi = cpMatch ? cpMatch[1] : null;
+
+    let url = `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(q)}&lat=${LAT_OSP_WILSON}&lon=${LON_OSP_WILSON}&limit=10`;
+    if (modeCommuneSeule && !/\d+\s+[a-zA-ZÀ-ÿ]/.test(q)) {
+        url += '&type=municipality';
+    }
+
+    let response = await fetch(url);
+    let data = await response.json();
+
+    if ((!data || !data.features || data.features.length === 0) && modeCommuneSeule) {
+        const fallbackUrl = `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(q)}&lat=${LAT_OSP_WILSON}&lon=${LON_OSP_WILSON}&limit=10`;
+        response = await fetch(fallbackUrl);
+        data = await response.json();
+    }
+
+    if (!data || !data.features || data.features.length === 0) return null;
+
+    let features = data.features.slice();
+
+    if (cpSaisi) {
+        const exactCp = features.filter(f => f.properties && f.properties.postcode === cpSaisi);
+        if (exactCp.length > 0) {
+            features = exactCp;
+        } else {
+            const sameDept = features.filter(f => f.properties && (f.properties.postcode || '').startsWith(cpSaisi.substring(0, 2)));
+            if (sameDept.length > 0) features = sameDept;
+        }
+    } else {
+        features.sort((a, b) => {
+            const cpA = (a.properties && a.properties.postcode) || '';
+            const cpB = (b.properties && b.properties.postcode) || '';
+            const deptA = cpA.substring(0, 2);
+            const deptB = cpB.substring(0, 2);
+            const rankA = deptA === '31' ? 0 : (DEPTS_OCCITANIE.includes(deptA) ? 1 : 2);
+            const rankB = deptB === '31' ? 0 : (DEPTS_OCCITANIE.includes(deptB) ? 1 : 2);
+            if (rankA !== rankB) return rankA - rankB;
+            return ((b.properties && b.properties.score) || 0) - ((a.properties && a.properties.score) || 0);
+        });
+    }
+
+    const best = features[0];
+    const [lonClient, latClient] = best.geometry.coordinates;
+    const props = best.properties || {};
+    const R = 6371;
+    const dLat = (latClient - LAT_OSP_WILSON) * Math.PI / 180;
+    const dLon = (lonClient - LON_OSP_WILSON) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+              Math.cos(LAT_OSP_WILSON * Math.PI / 180) * Math.cos(latClient * Math.PI / 180) *
+              Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+    const distanceAllerSimple = Math.round((R * c * 1.3) * 10) / 10;
+    const distanceAllerRetour = Math.round((distanceAllerSimple * 2) * 10) / 10;
+
+    const cpReconnu = props.postcode || '';
+    const villeReconnue = props.city || props.name || q;
+    const communeAffichee = cpReconnu ? `${cpReconnu} ${villeReconnue}` : villeReconnue;
+
+    return {
+        lat: latClient,
+        lon: lonClient,
+        postcode: cpReconnu,
+        city: villeReconnue,
+        label: props.label || communeAffichee,
+        communeAffichee,
+        distanceAllerSimple,
+        distanceAllerRetour
+    };
+}
+
+// ==========================================
+// 🚗 TESTEUR D'ÉLIGIBILITÉ (BOUTON RAPIDE EN MODALE PROPRE)
 // ==========================================
 async function testerEligibiliteRapide() {
-    const ville = prompt("📍 Entrez votre ville ou code postal (ex: Balma, 31200...) :");
-    if (!ville) return;
+    const villeSaisie = await askCustomQuestion(
+        "🚗 Test d'éligibilité déplacement",
+        "Entrez votre commune ou votre code postal (ex : <strong>Balma</strong>, <strong>31130</strong>, <strong>Muret</strong>...) :",
+        [
+            { text: "🔍 Vérifier", value: true, style: "background: var(--vert); color: white;" },
+            { text: "Annuler", value: false, style: "background: #e1e8ef; color: var(--bleu);" }
+        ],
+        true
+    );
 
-    const latOsp = 43.60446;
-    const lonOsp = 1.44594;
+    if (!villeSaisie || typeof villeSaisie !== 'string' || !villeSaisie.trim()) return;
 
     try {
-        const geocodeUrl = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(ville + ', France')}`;
-        const response = await fetch(geocodeUrl);
-        const data = await response.json();
+        const res = await geocoderAdresseFrance(villeSaisie.trim(), true);
 
-        if (!data || data.length === 0) {
-            alert("❌ Ville introuvable. Essayez avec un code postal complet.");
+        if (!res) {
+            const retry = await askCustomQuestion(
+                "❌ Commune introuvable",
+                `Nous n'avons pas trouvé <strong>${villeSaisie}</strong>.<br>Essayez avec le code postal complet à 5 chiffres (ex : <strong>31000</strong>).`,
+                [
+                    { text: "🔄 Réessayer", value: true, style: "background: var(--bleu); color: white;" },
+                    { text: "Fermer", value: false, style: "background: #e1e8ef; color: var(--bleu);" }
+                ]
+            );
+            if (retry) testerEligibiliteRapide();
             return;
         }
 
-        const latClient = parseFloat(data[0].lat);
-        const lonClient = parseFloat(data[0].lon);
+        let titreRes = "";
+        let messageRes = "";
 
-        const R = 6371; 
-        const dLat = (latClient - latOsp) * Math.PI / 180;
-        const dLon = (lonClient - lonOsp) * Math.PI / 180;
-        const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-                  Math.cos(latOsp * Math.PI / 180) * Math.cos(latClient * Math.PI / 180) *
-                  Math.sin(dLon / 2) * Math.sin(dLon / 2);
-        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-        
-        const distanceAllerSimple = Math.round((R * c * 1.3) * 10) / 10;
-        const distanceAllerRetour = Math.round((distanceAllerSimple * 2) * 10) / 10;
-
-        if (distanceAllerRetour <= 30) {
-            alert(`✅ BONNE NOUVELLE !\n\nVotre ville (${ville}) est dans notre zone (Dist A/R:${distanceAllerRetour} km).\nLe déplacement sera 100% OFFERT !`);
+        if (res.distanceAllerRetour <= DISTANCE_AGGLO_AR) {
+            titreRes = "✅ Déplacement 100 % OFFERT !";
+            messageRes = `📍 Commune reconnue : <strong>${res.communeAffichee}</strong> (~${res.distanceAllerSimple} km de Toulouse).<br><br>🎉 Vous êtes dans notre zone principale Toulouse &amp; agglomération : <strong>aucuns frais de déplacement</strong> !`;
+        } else if (res.distanceAllerRetour <= DISTANCE_PERIPHERIE_AR) {
+            titreRes = "📍 Zone Périphérie Proche";
+            messageRes = `📍 Commune reconnue : <strong>${res.communeAffichee}</strong> (~${res.distanceAllerSimple} km de Toulouse).<br><br>🚗 Un forfait unique tout compris de <strong>${FORFAIT_PERIPHERIE.toFixed(2)} €</strong> s'applique.<br><br>🎁 <strong>Bon à savoir :</strong> Ce forfait est <strong>100 % OFFERT dès ${SEUIL_OFFERT_PERIPHERIE} €</strong> de prestation !`;
         } else {
-            const kmSupplementaires = Math.round((distanceAllerRetour - 30) * 10) / 10;
-            const surcout = Math.round((kmSupplementaires * 0.50) * 100) / 100;
-            alert(`📍 HORS AGGLOMÉRATION\n\nDistance A/R estimée : ${distanceAllerRetour} km.\nFrais de route prévus : +${surcout.toFixed(2)} €.\n\n🎁 ASTUCE : Ces frais seront TOTALEMENT OFFERTS si votre estimation de nettoyage dépasse 150 € !`);
+            titreRes = "⚠️ Hors secteur standard";
+            messageRes = `📍 Commune reconnue : <strong>${res.communeAffichee}</strong> (~${res.distanceAllerSimple} km de Toulouse, au-delà de ~30 km).<br><br>📋 L'intervention reste possible ! Les frais de déplacement feront simplement l'objet d'un <strong>chiffrage personnalisé sur devis</strong>.`;
+        }
+
+        const goDevis = await askCustomQuestion(
+            titreRes,
+            messageRes,
+            [
+                { text: "📋 Faire mon estimation", value: true, style: "background: var(--vert); color: white;" },
+                { text: "Fermer", value: false, style: "background: #e1e8ef; color: var(--bleu);" }
+            ]
+        );
+
+        if (goDevis) {
+            document.getElementById('services')?.scrollIntoView({ behavior: 'smooth' });
         }
     } catch (err) {
-        alert("⚠️ Erreur réseau, veuillez réessayer plus tard.");
+        await askCustomQuestion(
+            "⚠️ Service indisponible",
+            "La vérification réseau est momentanément indisponible. Veuillez réessayer dans un instant.",
+            [{ text: "Fermer", value: false, style: "background: var(--bleu); color: white;" }]
+        );
     }
 }
 
@@ -486,6 +669,9 @@ function resetDistanceCalc() {
     }
     window.fraisDeplacementKilometrique = 0;
     window.fraisDeplacementBase = 0;
+    window.horsZoneStandard = false;
+    window.distanceVerifiee = false;
+    window.adresseReconnueGeo = "";
     if (typeof calculatePrice === "function") calculatePrice();
 }
 
@@ -495,65 +681,74 @@ async function calculerEligibilite() {
     const msgBox = document.getElementById('distanceResultMsg');
 
     if (!rue || !ville) {
-        msgBox.className = 'distance-result-msg error';
-        msgBox.innerHTML = '⚠️ Veuillez renseigner votre rue et votre ville/code postal.';
-        msgBox.style.display = 'block';
-        return;
+        if (msgBox) {
+            msgBox.className = 'distance-result-msg error';
+            msgBox.innerHTML = '⚠️ Veuillez renseigner votre rue et votre code postal + ville.';
+            msgBox.style.display = 'block';
+        }
+        window.distanceVerifiee = false;
+        return false;
     }
 
-    msgBox.className = 'distance-result-msg';
-    msgBox.style.display = 'block';
-    msgBox.style.color = 'var(--bleu)';
-    msgBox.innerHTML = '⏳ Calcul du trajet en cours...';
-
-    const latOsp = 43.60446;
-    const lonOsp = 1.44594;
+    if (msgBox) {
+        msgBox.className = 'distance-result-msg';
+        msgBox.style.display = 'block';
+        msgBox.style.color = 'var(--bleu)';
+        msgBox.innerHTML = '⏳ Vérification de votre commune en cours...';
+    }
 
     try {
-        const adresseComplete = `${rue},${ville}`;
-        const geocodeUrl = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(adresseComplete)}`;
-        
-        const response = await fetch(geocodeUrl);
-        const data = await response.json();
-
-        if (!data || data.length === 0) {
-            msgBox.className = 'distance-result-msg error';
-            msgBox.innerHTML = '❌ Adresse introuvable. Vérifiez la saisie.';
-            return;
+        let res = await geocoderAdresseFrance(`${rue} ${ville}`, false);
+        if (!res) {
+            res = await geocoderAdresseFrance(ville, true);
         }
 
-        const latClient = parseFloat(data[0].lat);
-        const lonClient = parseFloat(data[0].lon);
+        if (!res) {
+            if (msgBox) {
+                msgBox.className = 'distance-result-msg error';
+                msgBox.innerHTML = '❌ Adresse ou code postal introuvable. Vérifiez votre code postal et votre commune (ex : 31000 Toulouse).';
+            }
+            window.distanceVerifiee = false;
+            return false;
+        }
 
-        const R = 6371; 
-        const dLat = (latClient - latOsp) * Math.PI / 180;
-        const dLon = (lonClient - lonOsp) * Math.PI / 180;
-        const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-                  Math.cos(latOsp * Math.PI / 180) * Math.cos(latClient * Math.PI / 180) *
-                  Math.sin(dLon / 2) * Math.sin(dLon / 2);
-        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-        
-        const distanceAllerSimple = Math.round((R * c * 1.3) * 10) / 10;
-        const distanceAllerRetour = Math.round((distanceAllerSimple * 2) * 10) / 10;
+        window.distanceVerifiee = true;
+        window.adresseReconnueGeo = `${res.communeAffichee} (~${res.distanceAllerSimple} km de Toulouse)`;
 
-        if (distanceAllerRetour <= 30) {
-            msgBox.className = 'distance-result-msg success';
-            msgBox.innerHTML = `✅ <strong>Agglomération Toulousaine !</strong> (Dist. A/R : <strong>${distanceAllerRetour} km</strong>).<br>🎉 Déplacement 100 % GRATUIT.`;
+        if (res.distanceAllerRetour <= DISTANCE_AGGLO_AR) {
             window.fraisDeplacementBase = 0;
+            window.horsZoneStandard = false;
+            if (msgBox) {
+                msgBox.className = 'distance-result-msg success';
+                msgBox.innerHTML = `✅ <strong>Agglomération toulousaine (${res.communeAffichee}) !</strong><br>🎉 Déplacement <strong>100 % offert</strong>.`;
+            }
+        } else if (res.distanceAllerRetour <= DISTANCE_PERIPHERIE_AR) {
+            window.fraisDeplacementBase = FORFAIT_PERIPHERIE;
+            window.horsZoneStandard = false;
+            if (msgBox) {
+                msgBox.className = 'distance-result-msg warning';
+                msgBox.innerHTML = `📍 <strong>Périphérie proche (${res.communeAffichee}, ~${res.distanceAllerSimple} km) :</strong> forfait déplacement tout compris de <strong>${FORFAIT_PERIPHERIE.toFixed(2)} €</strong> (<em>offert dès ${SEUIL_OFFERT_PERIPHERIE} € de prestation</em>).`;
+            }
         } else {
-            const kmSupplementaires = Math.round((distanceAllerRetour - 30) * 10) / 10;
-            const surcout = Math.round((kmSupplementaires * 0.50) * 100) / 100;
-            window.fraisDeplacementBase = surcout;
-
-            msgBox.className = 'distance-result-msg warning';
-            msgBox.innerHTML = `📍 Hors Agglomération (Dist. A/R : <strong>${distanceAllerRetour} km</strong>).<br>Frais de route : +${surcout.toFixed(2)} € (<em>Sauf si estimation > 150 €</em>).`;
+            window.fraisDeplacementBase = 0;
+            window.horsZoneStandard = true;
+            if (msgBox) {
+                msgBox.className = 'distance-result-msg error';
+                msgBox.innerHTML = `⚠️ <strong>Hors secteur standard (${res.communeAffichee}, ~${res.distanceAllerSimple} km &gt; 30 km) :</strong> le déplacement fera l'objet d'un <strong>chiffrage personnalisé sur devis</strong>.`;
+            }
         }
 
         if (typeof calculatePrice === "function") calculatePrice();
+        return true;
 
     } catch (err) {
-        msgBox.className = 'distance-result-msg error';
-        msgBox.innerHTML = '⚠️ Service de calcul temporairement indisponible.';
+        if (msgBox) {
+            msgBox.className = 'distance-result-msg warning';
+            msgBox.innerHTML = '⚠️ Service de vérification temporairement indisponible — vos frais éventuels seront vérifiés à réception.';
+        }
+        window.distanceVerifiee = true;
+        window.adresseReconnueGeo = "Vérification manuelle requise (API indisponible)";
+        return true;
     }
 }
 
@@ -576,8 +771,8 @@ const DELAI_ROTATION = 15000;
 let indexPubActuelle = 0;
 
 function getListePubsActives() {
-    const aUnePromoEnCours = Array.isArray(window.evenementsActifs) && window.evenementsActifs.length > 0;
-    if (!aUnePromoEnCours) {
+    const aUnEvenement = Array.isArray(window.evenementsActifs) && window.evenementsActifs.length > 0;
+    if (!aUnEvenement) {
         return PUBS_SERVICES; // Hors période promo : AUCUNE pub Vente Flash
     }
 
@@ -592,10 +787,15 @@ function getListePubsActives() {
         maxBannerDiscount = 25;
     }
 
-    const pubPromo = {
-        text: `<span class="badge-promo-top">VENTE FLASH</span> <strong>JUSQU'À -${maxBannerDiscount}% DE REMISE !</strong> <em>(Cliquez ici)</em>`,
-        action: "document.getElementById('section-promo').scrollIntoView({behavior: 'smooth'});"
-    };
+    const pubPromo = window.holidayPromoActive
+        ? {
+            text: `<span class="badge-promo-top">VENTE FLASH</span> <strong>JUSQU'À -${maxBannerDiscount}% DE REMISE !</strong> <em>(Cliquez ici)</em>`,
+            action: "document.getElementById('section-promo').scrollIntoView({behavior: 'smooth'});"
+        }
+        : {
+            text: `<span class="badge-promo-top" style="background:#e67e22;">À VENIR</span> <strong>BIENTÔT JUSQU'À -${maxBannerDiscount}% DE REMISE !</strong> <em>(Voir le décompte)</em>`,
+            action: "document.getElementById('section-promo').scrollIntoView({behavior: 'smooth'});"
+        };
 
     return [pubPromo, ...PUBS_SERVICES];
 }
@@ -649,9 +849,18 @@ function askCustomQuestion(title, message, buttons, showInput = false) {
         if (showInput) {
             existingInput.style.display = 'block';
             existingInput.value = '';
+            existingInput.placeholder = 'Ex : Balma, 31130...';
+            existingInput.onkeydown = (ev) => {
+                if (ev.key === 'Enter') {
+                    ev.preventDefault();
+                    const firstBtn = document.querySelector('#customConfirmButtons button');
+                    if (firstBtn) firstBtn.click();
+                }
+            };
             setTimeout(() => existingInput.focus(), 100);
         } else {
             existingInput.style.display = 'none';
+            existingInput.onkeydown = null;
         }
 
         const btnContainer = document.getElementById('customConfirmButtons');
@@ -685,7 +894,7 @@ async function applyClientCode() {
     const code = input ? input.value.trim() : '';
     const msg = document.getElementById('clientCodeMsg');
     
-    if (code.toLowerCase() === 'feriedate@administrateur') {
+    if (await estCodeAdministrateur(code)) {
         closeClientModal();
         if (input) input.value = '';
         if (msg) msg.innerText = '';
@@ -1080,31 +1289,31 @@ function generateSepultureFlowerRowHtml(id, name, typeFleurs) {
             ${optionsFleurs}
         </select>
         <input type="number" id="qty_${id}" min="0" value="0" oninput="calculatePrice()" style="padding: 4px; text-align: center;">
-        <button type="button" id="btn_plan_${id}" class="btn-planifier" onclick="openPlanningModal('${id}', '${name.replace(/'/g, "\\'")}')" style="font-size: 0.65rem; padding: 4px;">${textPlan}</button>
+        <button type="button" id="btn_plan_${id}" class="btn-planifier" onclick="openPlanningModal('${id}', '${name.replace(/'/g, "\\'")}')" style="font-size: 0.75rem; padding: 4px;">${textPlan}</button>
     </div>`;
 }
 
 function generateVehiculeRowHtml(id, name, hasTapisOption, tooltip) {
     let textPlan = langKey === 'vi' ? '+ Lập KH' : (langKey === 'en' ? '+ Plan' : '+ Planifier');
     let cbHtml = '';
-    let gridLayout = '1fr 45px 80px'; 
+    let gridLayout = 'minmax(0, 1fr) 52px 86px'; 
     
     if (hasTapisOption) {
         let lblTapis = langKey === 'vi' ? '+ Thảm' : (langKey === 'en' ? '+ Mat' : '+ Tapis');
         cbHtml = `
-        <label style="font-size:0.65rem; font-weight:800; color:var(--bleu); display:flex; align-items:center; justify-content:center; gap:3px; background:white; padding:4px; border-radius:4px; border:1px solid #ccc; cursor:pointer;" title="Ajouter le nettoyage du tapis associé">
+        <label style="font-size: 0.75rem; font-weight:800; color:var(--bleu); display:flex; align-items:center; justify-content:center; gap:3px; background:white; padding:4px; border-radius:4px; border:1px solid #ccc; cursor:pointer;" title="Ajouter le nettoyage du tapis associé">
             <input type="checkbox" id="cb_tapis_${id}" onchange="handleVehiculeChange('detail')" style="width:14px; height:14px; margin:0; cursor:pointer;">
             ${lblTapis}
         </label>`;
-        gridLayout = '1fr 45px 65px 75px';
+        gridLayout = 'minmax(0, 1fr) 48px 72px 82px';
     }
 
     return `
     <div class="quote-row-item" id="row_${id}" style="grid-template-columns: ${gridLayout}; padding: 6px; gap: 5px; align-items: center; margin-bottom: 4px;">
-        <label style="font-size: 0.65rem; line-height: 1.1; display:flex; align-items:center; word-wrap: break-word;">${name}${tooltip}</label>
+        <label style="font-size: 0.75rem; line-height: 1.1; display:flex; align-items:center; word-wrap: break-word;">${name}${tooltip}</label>
         <input type="number" id="qty_${id}" min="0" value="0" oninput="handleVehiculeChange('detail')" style="padding: 4px; width: 100%; box-sizing: border-box; text-align:center;">
         ${cbHtml}
-        <button type="button" id="btn_plan_${id}" class="btn-planifier" onclick="openPlanningModal('${id}', '${name.replace(/'/g, "\\'")}')" style="padding: 4px; font-size: 0.6rem; width: 100\%; box-sizing: border-box;">${textPlan}</button>
+        <button type="button" id="btn_plan_${id}" class="btn-planifier" onclick="openPlanningModal('${id}', '${name.replace(/'/g, "\\'")}')" style="padding: 4px; font-size: 0.75rem; width: 100%; box-sizing: border-box;">${textPlan}</button>
     </div>`;
 }
 
@@ -1120,15 +1329,15 @@ function generateVitrerieRowHtml(id, name, dupIndex) {
     let btnPlanText = langKey === 'vi' ? '+ Lịch' : (langKey === 'en' ? '+ Plan' : '+ Plan');
 
     return `
-    <div class="quote-row-item" id="row_${actualId}" style="grid-template-columns: 1fr 45px 75px 75px 25px; padding: 6px; gap: 5px; align-items: center; margin-bottom: 4px;">
-        <label style="font-size: 0.65rem; line-height: 1.1; word-wrap: break-word;">${name}</label>
+    <div class="quote-row-item" id="row_${actualId}" style="grid-template-columns: minmax(0, 1fr) 48px 82px 76px 28px; padding: 6px; gap: 5px; align-items: center; margin-bottom: 4px;">
+        <label style="font-size: 0.75rem; line-height: 1.1; word-wrap: break-word;">${name}</label>
         <input type="number" id="qty_${actualId}" min="0" value="0" oninput="calculatePrice()" style="padding: 4px; width: 100%; box-sizing: border-box; text-align:center;">
-        <select id="type_${actualId}" onchange="calculatePrice()" style="padding: 4px 0px; font-size: 0.65rem; width: 100%; box-sizing: border-box;">
+        <select id="type_${actualId}" onchange="calculatePrice()" style="padding: 4px 0px; font-size: 0.75rem; width: 100%; box-sizing: border-box;">
             <option value="complet">${optComplet}</option>
             <option value="interieur">${optInterieur}</option>
             <option value="exterieur">${optExterieur}</option>
         </select>
-        <button type="button" id="btn_plan_${actualId}" class="btn-planifier" onclick="openPlanningModal('${actualId}', '${name.replace(/'/g, "\\'")}')" style="padding: 4px; font-size: 0.6rem; width: 100%; box-sizing: border-box;">${btnPlanText}</button>${btnPlus}
+        <button type="button" id="btn_plan_${actualId}" class="btn-planifier" onclick="openPlanningModal('${actualId}', '${name.replace(/'/g, "\\'")}')" style="padding: 4px; font-size: 0.75rem; width: 100%; box-sizing: border-box;">${btnPlanText}</button>${btnPlus}
     </div>`;
 }
 
@@ -1240,7 +1449,7 @@ function createLevelAccordion(levelName) {
     const levelId = 'level_' + Date.now() + Math.floor(Math.random() * 1000);
     
     let subtitleText = langKey === 'vi' ? 'Thêm các không gian cho tầng này :' : (langKey === 'en' ? 'Add your spaces for this level:' : 'Ajoutez vos espaces pour ce niveau :');
-    subtitleText = `<span style="background: var(--vert); color: white; min-width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.65rem; margin-right: 5px; box-shadow: 0 2px 4px rgba(0,0,0,0.2);">2</span>` + subtitleText;
+    subtitleText = `<span style="background: var(--vert); color: white; min-width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; margin-right: 5px; box-shadow: 0 2px 4px rgba(0,0,0,0.2);">2</span>` + subtitleText;
 
     let btnBureau = langKey === 'vi' ? '💼 Văn phòng' : (langKey === 'en' ? '💼 Office' : '💼 Bureau');
     let btnReunion = langKey === 'vi' ? '🗣️ Phòng họp' : (langKey === 'en' ? '🗣️ Meeting' : '🗣️ Réunion');
@@ -1282,8 +1491,8 @@ function createLevelAccordion(levelName) {
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:10px;">
                 <p style="font-size:0.75rem; color:#666; margin:0; display:flex; align-items:center;">${subtitleText}</p>
                 <div style="display:flex; gap:10px;">
-                    <button type="button" onclick="openCloneModal('${levelId}', '${levelName.replace(/'/g, "\\'")}')" style="background:#eef3f8; color:var(--bleu); border:1px solid var(--bleu); padding:4px 10px; border-radius:4px; font-size:0.7rem; font-weight:bold; cursor:pointer; transition:0.2s;" onmouseover="this.style.background='var(--bleu)'; this.style.color='white';" onmouseout="this.style.background='#eef3f8'; this.style.color='var(--bleu)';">${btnClone}</button>
-                    <button type="button" onclick="confirmDeleteLevel('${levelId}', '${levelName.replace(/'/g, "\\'")}')" style="background:#fadbd8; color:#c0392b; border:1px solid #c0392b; padding:4px 10px; border-radius:4px; font-size:0.7rem; font-weight:bold; cursor:pointer; transition:0.2s;" onmouseover="this.style.background='#c0392b'; this.style.color='white';" onmouseout="this.style.background='#fadbd8'; this.style.color='#c0392b';">${btnDeleteLevel}</button>
+                    <button type="button" onclick="openCloneModal('${levelId}', '${levelName.replace(/'/g, "\\'")}')" style="background:#eef3f8; color:var(--bleu); border:1px solid var(--bleu); padding:4px 10px; border-radius:4px; font-size: 0.75rem; font-weight:bold; cursor:pointer; transition:0.2s;" onmouseover="this.style.background='var(--bleu)'; this.style.color='white';" onmouseout="this.style.background='#eef3f8'; this.style.color='var(--bleu)';">${btnClone}</button>
+                    <button type="button" onclick="confirmDeleteLevel('${levelId}', '${levelName.replace(/'/g, "\\'")}')" style="background:#fadbd8; color:#c0392b; border:1px solid #c0392b; padding:4px 10px; border-radius:4px; font-size: 0.75rem; font-weight:bold; cursor:pointer; transition:0.2s;" onmouseover="this.style.background='#c0392b'; this.style.color='white';" onmouseout="this.style.background='#fadbd8'; this.style.color='#c0392b';">${btnDeleteLevel}</button>
                 </div>
             </div>
             <div class="room-quick-adds">
@@ -1865,7 +2074,6 @@ function addStructuredRoom(levelId, type, skipCheck = false) {
 
     const rateM2 = getRoomM2RateInfo(type);
     const eurM2Str = rateM2.eurPerM2.toFixed(2).replace('.', ',');
-    const minM2Str = rateM2.minsPerM2.toString().replace('.', ',');
 
     const stdAutoEurStr = rateM2.standardAutoEur.toFixed(2).replace('.', ',');
     let lblModeTitle = langKey === 'vi' ? 'Chế độ tính toán phòng (bắt buộc) *' : (langKey === 'en' ? 'Room calculation mode (mandatory) *' : 'Mode de calcul de la pièce (obligatoire) *');
@@ -1915,7 +2123,7 @@ function addStructuredRoom(levelId, type, skipCheck = false) {
             <label style="color: var(--bleu); font-weight: bold;">${lblSurfaceM2}</label>
             <input type="number" id="qty_m2_${roomId}" min="0" step="1" value="0" oninput="sanitizeIntM2Input(this); calculatePrice()" onchange="sanitizeIntM2Input(this); calculatePrice()" style="width: 75px;">
         </div>
-        <span style="font-size: 0.65rem; color: #666; font-style: italic;">${hintM2Text}</span>
+        <span style="font-size: 0.75rem; color: #666; font-style: italic;">${hintM2Text}</span>
     </div>`;
 
     qtyHtml = `
@@ -1923,7 +2131,7 @@ function addStructuredRoom(levelId, type, skipCheck = false) {
     <div style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
         <div id="auto_wrap_${roomId}" style="display:flex; flex-direction:column; gap:6px; width:100%;">
             <div style="display:flex; flex-wrap:wrap; gap:10px;">${qtyHtml}</div>
-            <div id="auto_std_info_${roomId}" style="font-size:0.72rem; color:var(--bleu); background:#eef8e8; border:1px solid var(--vert); border-radius:6px; padding:5px 10px; font-weight:700; width:fit-content;">📐 ${hintAutoText}</div>
+            <div id="auto_std_info_${roomId}" style="font-size: 0.75rem; color:var(--bleu); background:#eef8e8; border:1px solid var(--vert); border-radius:6px; padding:5px 10px; font-weight:700; width:fit-content;">📐 ${hintAutoText}</div>
         </div>
         ${m2BoxHtml}
         ${surfaceHtml}
@@ -1953,7 +2161,7 @@ function addStructuredRoom(levelId, type, skipCheck = false) {
     pretsHtml += `</div>`;
 
     let lblCleanTitle = langKey === 'vi' ? 'Các dịch vụ làm sạch' : (langKey === 'en' ? 'Cleaning services' : 'Prestations de nettoyage');
-    lblCleanTitle = `<span style="background: var(--vert); color: white; min-width: 16px; height: 16px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.6rem; margin-right: 5px; box-shadow: 0 2px 4px rgba(0,0,0,0.2);">3</span>` + lblCleanTitle;
+    lblCleanTitle = `<span style="background: var(--vert); color: white; min-width: 16px; height: 16px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; margin-right: 5px; box-shadow: 0 2px 4px rgba(0,0,0,0.2);">3</span>` + lblCleanTitle;
 
     let ttClean = langKey === 'vi' ? 'Đánh dấu các hành động cụ thể cần thực hiện trong phòng này.' : (langKey === 'en' ? 'Check the specific actions to be carried out in this room.' : 'Cochez les actions spécifiques à réaliser dans cette pièce.');
     let lblHygiene = langKey === 'vi' ? 'Lưu ý: Các tác vụ có ổ khóa 🔒 là bắt buộc.' : (langKey === 'en' ? 'Note: Tasks with a padlock 🔒 are mandatory.' : 'Note : Les tâches avec un cadenas 🔒 sont incluses obligatoirement.');
@@ -1977,10 +2185,10 @@ function addStructuredRoom(levelId, type, skipCheck = false) {
             ${customNameHtml}
             ${qtyHtml}
             <div style="font-size:0.75rem; color:var(--bleu); font-weight:700; margin-top:5px; margin-bottom:8px; display:flex; align-items:center;">${lblCleanTitle} <span class="help-bubble">?<span class="tooltip-text">${ttClean}</span></span> :</div>
-            ${prets.obligatoires && prets.obligatoires.length > 0 ? `<div style="font-size:0.65rem; color:#888; font-style:italic; margin-top:-5px; margin-bottom:5px; display:flex; align-items:center;">${lblHygiene} <span class="help-bubble">?<span class="tooltip-text">${ttHygiene}</span></span></div>` : ""}
+            ${prets.obligatoires && prets.obligatoires.length > 0 ? `<div style="font-size: 0.75rem; color:#888; font-style:italic; margin-top:-5px; margin-bottom:5px; display:flex; align-items:center;">${lblHygiene} <span class="help-bubble">?<span class="tooltip-text">${ttHygiene}</span></span></div>` : ""}
             ${pretsHtml}
             <div style="font-size:0.75rem; color:var(--vert); font-weight:700; margin-top:12px; margin-bottom:5px; display:flex; align-items:center;">
-                <span style="background: var(--vert); color: white; min-width: 16px; height: 16px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.6rem; margin-right: 5px; box-shadow: 0 2px 4px rgba(0,0,0,0.2);">4</span> ${lblPlanTitle}
+                <span style="background: var(--vert); color: white; min-width: 16px; height: 16px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; margin-right: 5px; box-shadow: 0 2px 4px rgba(0,0,0,0.2);">4</span> ${lblPlanTitle}
             </div>
             <div style="margin-top:2px;"><button type="button" id="btn_plan_${roomId}" class="btn-planifier" onclick="openPlanningModal('${roomId}', '${type.replace(/'/g, "\\'")}')">${btnPlanDaysText}</button></div>
             <div id="room_error_${roomId}" style="display:none; margin-top:8px; background:#fadbd8; color:#c0392b; border:1px solid #e74c3c; border-radius:6px; padding:7px 10px; font-size:0.75rem;"></div>
@@ -2273,7 +2481,7 @@ function calculatePrice() {
         'tapis_ag': 10, 'tapis_ad': 10, 'tapis_arg': 10, 'tapis_ard': 10, 'tapis_coffre': 10,
         'sep_simple': 45, 'sep_double': 65, 'sep_caveau': 85, 'sep_columbarium': 25, 'sep_terre': 40,
         'sep_fleurs_art': 15, 'sep_fleurs_vrai': 25, 'sep_pots_acc': 10,
-        'sep_sub_4': 69, 'sep_sub_6': 59, 'sep_sub_12': 89, 'sep_sub_24': 119,
+        'sep_sub_4': TARIFS_ABO_SEPULTURE.sep_sub_4, 'sep_sub_6': TARIFS_ABO_SEPULTURE.sep_sub_6, 'sep_sub_12': TARIFS_ABO_SEPULTURE.sep_sub_12, 'sep_sub_24': TARIFS_ABO_SEPULTURE.sep_sub_24,
         'evt_salle_petite': 149, 'evt_salle_grande': 289
     };
 
@@ -2563,9 +2771,12 @@ function calculatePrice() {
     let discountText = "";
 
     // --- GESTION INTELLIGENTE DU DÉPLACEMENT ---
-    if (window.fraisDeplacementBase > 0 && totalPrestations >= 150) {
-        window.fraisDeplacementKilometrique = 0; // On offre les frais !
-        discountText += `<div class="price-discount-text" style="color: #e67e22;">🎁 Frais de route offerts (Estimation > 150 €)</div>`;
+    if (window.horsZoneStandard) {
+        window.fraisDeplacementKilometrique = 0;
+        discountText += `<div class="price-discount-text" style="color: #ffcc00;">⚠️ Hors secteur standard : déplacement à chiffrer sur devis</div>`;
+    } else if (window.fraisDeplacementBase > 0 && totalPrestations >= SEUIL_OFFERT_PERIPHERIE) {
+        window.fraisDeplacementKilometrique = 0; // On offre le forfait !
+        discountText += `<div class="price-discount-text" style="color: #e67e22;">🎁 Forfait déplacement offert (dès ${SEUIL_OFFERT_PERIPHERIE} € de prestation)</div>`;
     } else {
         window.fraisDeplacementKilometrique = window.fraisDeplacementBase || 0;
     }
@@ -2573,6 +2784,7 @@ function calculatePrice() {
     total = totalPrestations + window.fraisDeplacementKilometrique;
     let originalTotal = total;
     window.originalTotalValue = originalTotal;
+
     // --- 8. LOGIQUE DU SERVICE VEDETTE & REMISES ---
     let totalDiscountAmount = 0;
     let conflict10 = false;
@@ -2610,13 +2822,13 @@ function calculatePrice() {
 
     if (window.holidayPromoActive && vedetteServiceId && activeServices.includes(vedetteServiceId)) {
         let vedetteAmount = subTotals[vedetteServiceId];
-        let resteAmount = originalTotal - vedetteAmount - window.fraisDeplacementKilometrique;
+        let resteAmount = totalPrestations - vedetteAmount;
 
         totalDiscountAmount += (vedetteAmount * vedetteDiscount);
         totalDiscountAmount += (resteAmount * resteDiscount);
 
-        if (appliedClientDiscount > 0) totalDiscountAmount += (originalTotal * appliedClientDiscount);
-        if (appliedPromoDevis > 0) totalDiscountAmount += (originalTotal * appliedPromoDevis);
+        if (appliedClientDiscount > 0) totalDiscountAmount += (totalPrestations * appliedClientDiscount);
+        if (appliedPromoDevis > 0) totalDiscountAmount += (totalPrestations * appliedPromoDevis);
 
         total -= totalDiscountAmount;
 
@@ -2630,7 +2842,7 @@ function calculatePrice() {
         if (resteDiscount > 0) totalDiscountPercent += resteDiscount;
 
         if (totalDiscountPercent > 0) {
-            totalDiscountAmount = (originalTotal * totalDiscountPercent);
+            totalDiscountAmount = (totalPrestations * totalDiscountPercent);
             total -= totalDiscountAmount;
 
             if (appliedClientDiscount > 0) discountText += `<div class="price-discount-text">✓ Code VIP Fidélité (-${appliedClientDiscount * 100}%)</div>`;
@@ -2641,11 +2853,13 @@ function calculatePrice() {
 
     if (conflict10) discountText += `<div class="price-min-alert" style="color: #e67e22; margin-top: 5px;">⚠️ Deux réductions de 10% ne sont pas cumulables.</div>`;
 
-    if (totalDiscountAmount > 0) {
-        let pctTotalRounded = Math.round((totalDiscountAmount / originalTotal) * 100) || 0;
+    if (totalDiscountAmount > 0 && totalPrestations > 0) {
+        let pctTotalRounded = Math.round((totalDiscountAmount / totalPrestations) * 100) || 0;
         discountText += `<div class="price-discount-text" style="font-weight: 800; color: var(--vert); margin-top: 5px; font-size: 0.85rem;">🎉 SUPER ! Vous bénéficiez de ${pctTotalRounded}% de remise totale !</div>`;
     }
 
+    window.totalPrestationsBrut = totalPrestations;
+    window.totalDiscountMontant = totalDiscountAmount;
     window.currentTotalValue = total;
     let mentionMinimum = (total > 0 && total < 35.00) ? `<div class="price-min-alert" style="margin-top:8px;">💡 Astuce : Un minimum de facturation de 35,00 € s'applique. Ajoutez d'autres prestations.</div>` : "";
     
@@ -2671,7 +2885,7 @@ function calculatePrice() {
             <span style="background:rgba(255,255,255,0.14); padding:4px 9px; border-radius:6px; border:1px solid rgba(255,255,255,0.28);">📐 ${lblSurf} : <strong style="color:var(--vert);">${m2GlobalStr} m²</strong></span>
         </div>` : '';
 
-        let mentionForfaitMin = min1hApplique ? `<div style="font-size:0.73rem; color:#d0def0; margin-top:5px; font-weight:600;">ℹ️ ${langKey === 'vi' ? 'Mức tối thiểu : 35,00 € — điều chỉnh nếu vượt mức' : (langKey === 'en' ? 'Minimum call-out fee: €35.00 — adjusted above' : 'Minimum d\'intervention : 35,00 € — tarif ajusté au-delà')}</div>` : '';
+        let mentionForfaitMin = min1hApplique ? `<div style="font-size: 0.75rem; color:#d0def0; margin-top:5px; font-weight:600;">ℹ️ ${langKey === 'vi' ? 'Mức tối thiểu : 35,00 € — điều chỉnh nếu vượt mức' : (langKey === 'en' ? 'Minimum call-out fee: €35.00 — adjusted above' : 'Minimum d\'intervention : 35,00 € — tarif ajusté au-delà')}</div>` : '';
 
         let mainPrice = `<div class="price-left-main">`;
         if (originalTotal > total) mainPrice += `<span class="price-left-old">${originalTotal.toFixed(2)} €</span> `;
@@ -2692,6 +2906,16 @@ function openQuote(baseService) {
     window.bureauxTimeData = { rawMinutes: 0, billedMinutes: 0, minApplied: false, laborCost: 0 };
     window.fraisDeplacementKilometrique = 0;
     window.fraisDeplacementBase = 0;
+    window.horsZoneStandard = false;
+    window.distanceVerifiee = false;
+    window.adresseReconnueGeo = "";
+
+    const distMsg = document.getElementById('distanceResultMsg');
+    if (distMsg) {
+        distMsg.style.display = 'none';
+        distMsg.className = 'distance-result-msg';
+        distMsg.innerHTML = '';
+    }
     
     window.promoDiscountDevis = 0;
     window.activePromoCodeDevis = "";
@@ -2786,18 +3010,18 @@ function addServiceToQuote(service) {
         let ttPlan = langKey === 'vi' ? 'Xác định tần suất can thiệp.' : (langKey === 'en' ? 'Define the frequency of intervention.' : 'Définissez la fréquence d\'intervention.');
 
         html += `<h3 style="color:var(--bleu); font-size:1.1rem; margin-bottom:15px; border-bottom:2px solid var(--vert); padding-bottom:5px;">${tVitres}</h3>`;
-        html += `<div style="display: grid; grid-template-columns: 1fr 45px 75px 75px 25px; gap: 5px; padding: 0 6px; margin-bottom: 8px; align-items: center;">
-                    <span style="font-size:0.60rem; font-weight:800; color:var(--bleu); display:flex; align-items:center;">
-                        <span style="background: var(--vert); color: white; min-width: 16px; height: 16px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.6rem; margin-right: 4px;">1</span>${lblPrest}
+        html += `<div style="display: grid; grid-template-columns: minmax(0, 1fr) 48px 82px 76px 28px; gap: 5px; padding: 0 6px; margin-bottom: 8px; align-items: center;">
+                    <span style="font-size: 0.75rem; font-weight:800; color:var(--bleu); display:flex; align-items:center;">
+                        <span style="background: var(--vert); color: white; min-width: 16px; height: 16px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; margin-right: 4px;">1</span>${lblPrest}
                     </span>
-                    <span style="font-size:0.60rem; font-weight:800; color:var(--bleu); text-align:center; display:flex; align-items:center; justify-content:center;">
-                        <span style="background: var(--vert); color: white; min-width: 16px; height: 16px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.6rem; margin-right: 4px;">2</span>${lblQte}
+                    <span style="font-size: 0.75rem; font-weight:800; color:var(--bleu); text-align:center; display:flex; align-items:center; justify-content:center;">
+                        <span style="background: var(--vert); color: white; min-width: 16px; height: 16px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; margin-right: 4px;">2</span>${lblQte}
                     </span>
-                    <span style="font-size:0.60rem; font-weight:800; color:var(--bleu); text-align:center; display:flex; align-items:center; justify-content:center;">
-                        <span style="background: var(--vert); color: white; min-width: 16px; height: 16px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.6rem; margin-right: 4px;">3</span>${lblType} <span class="help-bubble">?<span class="tooltip-text">${ttType}</span></span>
+                    <span style="font-size: 0.75rem; font-weight:800; color:var(--bleu); text-align:center; display:flex; align-items:center; justify-content:center;">
+                        <span style="background: var(--vert); color: white; min-width: 16px; height: 16px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; margin-right: 4px;">3</span>${lblType} <span class="help-bubble">?<span class="tooltip-text">${ttType}</span></span>
                     </span>
-                    <span style="font-size:0.60rem; font-weight:800; color:var(--vert); text-align:center; display:flex; align-items:center; justify-content:center;">
-                        <span style="background: var(--vert); color: white; min-width: 16px; height: 16px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.6rem; margin-right: 4px;">4</span>${lblPlan} <span class="help-bubble">?<span class="tooltip-text">${ttPlan}</span></span>
+                    <span style="font-size: 0.75rem; font-weight:800; color:var(--vert); text-align:center; display:flex; align-items:center; justify-content:center;">
+                        <span style="background: var(--vert); color: white; min-width: 16px; height: 16px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; margin-right: 4px;">4</span>${lblPlan} <span class="help-bubble">?<span class="tooltip-text">${ttPlan}</span></span>
                     </span>
                     <span></span>
                 </div>`;
@@ -2820,14 +3044,14 @@ function addServiceToQuote(service) {
 
         html += `<h3 style="color:var(--bleu); font-size:1.1rem; margin-bottom:15px; border-bottom:2px solid var(--vert); padding-bottom:5px;">${tTextiles}</h3>`;
         html += `<div style="display: grid; grid-template-columns: 1fr 60px 140px; gap: 10px; padding: 0 10px; margin-bottom: 8px;">
-                    <span style="font-size:0.65rem; font-weight:800; color:var(--bleu); display:flex; align-items:center;">
-                        <span style="background: var(--vert); color: white; min-width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.65rem; margin-right: 5px;">1</span>${lblPrest}
+                    <span style="font-size: 0.75rem; font-weight:800; color:var(--bleu); display:flex; align-items:center;">
+                        <span style="background: var(--vert); color: white; min-width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; margin-right: 5px;">1</span>${lblPrest}
                     </span>
-                    <span style="font-size:0.65rem; font-weight:800; color:var(--bleu); display:flex; align-items:center; justify-content:center;">
-                        <span style="background: var(--vert); color: white; min-width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.65rem; margin-right: 5px;">2</span>${lblQte}
+                    <span style="font-size: 0.75rem; font-weight:800; color:var(--bleu); display:flex; align-items:center; justify-content:center;">
+                        <span style="background: var(--vert); color: white; min-width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; margin-right: 5px;">2</span>${lblQte}
                     </span>
-                    <span style="font-size:0.65rem; font-weight:800; color:var(--vert); text-align:center; display:flex; align-items:center; justify-content:center;">
-                        <span style="background: var(--vert); color: white; min-width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.65rem; margin-right: 5px;">3</span>${lblPlan} <span class="help-bubble">?<span class="tooltip-text">${ttPlan}</span></span>
+                    <span style="font-size: 0.75rem; font-weight:800; color:var(--vert); text-align:center; display:flex; align-items:center; justify-content:center;">
+                        <span style="background: var(--vert); color: white; min-width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; margin-right: 5px;">3</span>${lblPlan} <span class="help-bubble">?<span class="tooltip-text">${ttPlan}</span></span>
                     </span>
                 </div>`;
         
@@ -2870,7 +3094,7 @@ function addServiceToQuote(service) {
                 </div>
             </div>
 
-            <p style="font-size: 0.7rem; color: #666; margin-top: 10px; font-style: italic; line-height: 1.3;">
+            <p style="font-size: 0.75rem; color: #666; margin-top: 10px; font-style: italic; line-height: 1.3;">
                 ℹ️ <strong>Pourquoi cette majoration ?</strong> Les véhicules grand format ou poids lourds nécessitent plus de temps et de produits professionnels. Indiquez la quantité pour chaque type.
             </p>
         </div>
@@ -2882,12 +3106,12 @@ function addServiceToQuote(service) {
 
         html += `
         <div style="display: grid; grid-template-columns: 1fr 60px 140px; gap: 10px; padding: 0 10px; margin-bottom: 8px;">
-            <span style="font-size:0.65rem; font-weight:800; color:var(--bleu); display:flex; align-items:center;">
-                <span style="background: var(--vert); color: white; min-width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.65rem; margin-right: 5px;">2</span>${lblPrest}
+            <span style="font-size: 0.75rem; font-weight:800; color:var(--bleu); display:flex; align-items:center;">
+                <span style="background: var(--vert); color: white; min-width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; margin-right: 5px;">2</span>${lblPrest}
             </span>
-            <span style="font-size:0.65rem; font-weight:800; color:var(--bleu);">${lblQte}</span>
-            <span style="font-size:0.65rem; font-weight:800; color:var(--vert); text-align:center; display:flex; align-items:center; justify-content:center;">
-                <span style="background: var(--vert); color: white; min-width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.65rem; margin-right: 5px;">3</span>${lblPlan} <span class="help-bubble">?<span class="tooltip-text">${ttPlan}</span></span>
+            <span style="font-size: 0.75rem; font-weight:800; color:var(--bleu);">${lblQte}</span>
+            <span style="font-size: 0.75rem; font-weight:800; color:var(--vert); text-align:center; display:flex; align-items:center; justify-content:center;">
+                <span style="background: var(--vert); color: white; min-width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; margin-right: 5px;">3</span>${lblPlan} <span class="help-bubble">?<span class="tooltip-text">${ttPlan}</span></span>
             </span>
         </div>`;
         
@@ -2942,14 +3166,14 @@ function addServiceToQuote(service) {
         `;
 
         html += `<div style="display: grid; grid-template-columns: 1fr 60px 140px; gap: 10px; padding: 0 10px; margin-bottom: 8px;">
-                    <span style="font-size:0.65rem; font-weight:800; color:var(--bleu); display:flex; align-items:center;">
-                        <span style="background: var(--vert); color: white; min-width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.65rem; margin-right: 5px;">1</span>${lblPrest}
+                    <span style="font-size: 0.75rem; font-weight:800; color:var(--bleu); display:flex; align-items:center;">
+                        <span style="background: var(--vert); color: white; min-width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; margin-right: 5px;">1</span>${lblPrest}
                     </span>
-                    <span style="font-size:0.65rem; font-weight:800; color:var(--bleu); display:flex; align-items:center; justify-content:center;">
-                        <span style="background: var(--vert); color: white; min-width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.65rem; margin-right: 5px;">2</span>${lblQte}
+                    <span style="font-size: 0.75rem; font-weight:800; color:var(--bleu); display:flex; align-items:center; justify-content:center;">
+                        <span style="background: var(--vert); color: white; min-width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; margin-right: 5px;">2</span>${lblQte}
                     </span>
-                    <span style="font-size:0.65rem; font-weight:800; color:var(--vert); text-align:center; display:flex; align-items:center; justify-content:center;">
-                        <span style="background: var(--vert); color: white; min-width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.65rem; margin-right: 5px;">3</span>${lblPlan} <span class="help-bubble">?<span class="tooltip-text">${ttPlan}</span></span>
+                    <span style="font-size: 0.75rem; font-weight:800; color:var(--vert); text-align:center; display:flex; align-items:center; justify-content:center;">
+                        <span style="background: var(--vert); color: white; min-width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; margin-right: 5px;">3</span>${lblPlan} <span class="help-bubble">?<span class="tooltip-text">${ttPlan}</span></span>
                     </span>
                 </div>`;
         
@@ -2972,14 +3196,14 @@ function addServiceToQuote(service) {
         html += generateSepultureFlowerRowHtml('sep_fleurs_vrai', 'Fleurissement (Vraies fleurs)', 'vraies');
         html += generateRowHtml('sep_pots_acc', 'Nettoyage pots et accessoires plaque ect... supp.');
 
-        let txtAbo = langKey === 'vi' ? 'Đăng ký (Giá mỗi tháng) :' : (langKey === 'en' ? 'Subscriptions (Price per month):' : 'Abonnements (contrats réguliers) :');
+        let txtAbo = langKey === 'vi' ? 'Gói đăng ký năm (Thanh toán 50% khi đặt, phần còn lại trả góp) :' : (langKey === 'en' ? 'Annual Packages (50% upfront, balance spread monthly):' : 'Forfaits Annuels (50 % à la commande, solde étalé sur vos mois) :');
         html += `<div style="margin: 25px 0 10px 0; font-size: 0.85rem; font-weight: 900; color: var(--bleu); border-bottom: 2px solid var(--vert); padding-bottom: 5px; text-transform: uppercase;">${txtAbo}</div>`;
         
         const abos = [
-            {id:'sep_sub_4', n: langKey==='vi'?'4 lần/năm (69 €/tháng)':(langKey==='en'?'4 interventions (69 €/mo)':'Abonnement 4 interventions (69 €/mois)')},
-            {id:'sep_sub_6', n: langKey==='vi'?'6 lần/năm (59 €/tháng)':(langKey==='en'?'6 interventions (59 €/mo)':'Abonnement 6 interventions (59 €/mois)')},
-            {id:'sep_sub_12', n: langKey==='vi'?'12 lần/năm (89 €/tháng)':(langKey==='en'?'12 interventions (89 €/mo)':'Abonnement 12 interventions (89 €/mois)')},
-            {id:'sep_sub_24', n: langKey==='vi'?'24 lần/năm (119 €/tháng)':(langKey==='en'?'24 interventions (119 €/mo)':'Abonnement 24 interventions (119 €/mois)')}
+            {id:'sep_sub_4', n: langKey==='vi'?`4 lần/năm (${TARIFS_ABO_SEPULTURE.sep_sub_4} €/năm)`:(langKey==='en'?`4 visits/year (${TARIFS_ABO_SEPULTURE.sep_sub_4} €/yr)`:`Forfait annuel 4 passages (${TARIFS_ABO_SEPULTURE.sep_sub_4} €/an)`)},
+            {id:'sep_sub_6', n: langKey==='vi'?`6 lần/năm (${TARIFS_ABO_SEPULTURE.sep_sub_6} €/năm)`:(langKey==='en'?`6 visits/year (${TARIFS_ABO_SEPULTURE.sep_sub_6} €/yr)`:`Forfait annuel 6 passages (${TARIFS_ABO_SEPULTURE.sep_sub_6} €/an)`)},
+            {id:'sep_sub_12', n: langKey==='vi'?`12 lần/năm (${TARIFS_ABO_SEPULTURE.sep_sub_12} €/năm)`:(langKey==='en'?`12 visits/year (${TARIFS_ABO_SEPULTURE.sep_sub_12} €/yr)`:`Forfait annuel 12 passages (${TARIFS_ABO_SEPULTURE.sep_sub_12} €/an)`)},
+            {id:'sep_sub_24', n: langKey==='vi'?`24 lần/năm (${TARIFS_ABO_SEPULTURE.sep_sub_24} €/năm)`:(langKey==='en'?`24 visits/year (${TARIFS_ABO_SEPULTURE.sep_sub_24} €/yr)`:`Forfait annuel 24 passages (${TARIFS_ABO_SEPULTURE.sep_sub_24} €/an)`)}
         ];
         abos.forEach(r => html += generateRowHtml(r.id, r.n));
 
@@ -3002,7 +3226,6 @@ function addServiceToQuote(service) {
 
         let txtCatOptions = langKey === 'vi' ? '2. Tùy chọn bổ sung' : (langKey === 'en' ? '2. Additional Options' : '2. Options Supplémentaires');
         let txtAvant = langKey === 'vi' ? 'Tùy chọn Dọn dẹp & Chuẩn bị TRƯỚC sự kiện (70 €)' : (langKey === 'en' ? 'Cleaning & Preparation BEFORE event option (€70)' : 'Option Nettoyage & Préparation AVANT l\'événement (70 €)');
-        let txtConsommablesOpt = langKey === 'vi' ? 'Option Cung cấp vật tư tiêu hao (Giấy vệ sinh, xà phòng, khăn lau tay)' : (langKey === 'en' ? 'Hygiene consumables supply option (Toilet paper, soap, paper towels)' : 'Option Fourniture des consommables hygiène (Papier toilette, savon, essuie-mains)');
         let txtPendantTitle = langKey === 'vi' ? 'Tùy chọn Có mặt & Dọn dẹp TRONG KHI diễn ra sự kiện' : (langKey === 'en' ? 'Presence & Cleaning DURING the event option' : 'Option Présence & Nettoyage PENDANT l\'événement');
         let txtExt = langKey === 'vi' ? 'Vệ sinh sân thượng & ngoài trời (70 €)' : (langKey === 'en' ? 'Terrace & outdoor cleaning (€70)' : 'Nettoyage terrasse & extérieurs (70 €)');
         let txtPoubelles = langKey === 'vi' ? 'Quản lý & vận chuyển rác thải (70 €)' : (langKey === 'en' ? 'Waste management & disposal (€70)' : 'Gestion & évacuation des déchets (70 €)');
@@ -3016,7 +3239,7 @@ function addServiceToQuote(service) {
                 <label style="font-size:0.8rem; font-weight:bold; color:var(--bleu); cursor:pointer;" for="cb_evt_nettoyage_avant">${txtAvant}</label>
                 <input type="checkbox" id="cb_evt_nettoyage_avant" onchange="calculatePrice()" style="width:20px; height:20px; cursor:pointer;">
             </div>
-            <p style="font-size:0.7rem; color:#e67e22; margin:0; font-weight:bold;">
+            <p style="font-size: 0.75rem; color:#e67e22; margin:0; font-weight:bold;">
                 ⚠️ Espace dégagé requis au minimum 2h avant le début de l'événement.
             </p>
         </div>
@@ -3038,7 +3261,7 @@ function addServiceToQuote(service) {
         <div class="quote-row-item" id="row_evt_pendant_box" style="display:flex; flex-direction:column; align-items:flex-start; gap:10px; background:var(--gris); padding:12px; border-radius:10px; margin-bottom:8px; border:1px solid #e1e8ef;">
             <label style="font-size:0.8rem; font-weight:bold; color:var(--bleu);">${txtPendantTitle}</label>
             
-            <div style="background:#eef3f8; padding:8px 12px; border-radius:6px; font-size:0.7rem; color:#444; width:100%; border-left:3px solid var(--bleu); box-sizing:border-box;">
+            <div style="background:#eef3f8; padding:8px 12px; border-radius:6px; font-size: 0.75rem; color:#444; width:100%; border-left:3px solid var(--bleu); box-sizing:border-box;">
                 📌 <strong>Barème d'intervention :</strong><br>
                 • ☀️ <strong>JOUR (06h00 - 21h00) :</strong> 25 €/h<br>
                 • 🌙 <strong>NUIT (21h00 - 06h00) :</strong> 30 €/h (+20% majoré)
@@ -3046,11 +3269,11 @@ function addServiceToQuote(service) {
 
             <div style="display:flex; gap:10px; align-items:center; width:100%; flex-wrap:wrap;">
                 <div style="flex:1; min-width:120px;">
-                    <label style="font-size:0.7rem; color:#666; font-weight:bold;">Heure de début :</label>
+                    <label style="font-size: 0.75rem; color:#666; font-weight:bold;">Heure de début :</label>
                     <input type="time" id="evt_start_time" onchange="updateEvtPendantCalculations()" style="width:100%; padding:6px; border-radius:4px; border:1px solid #ccc; font-size:0.8rem;">
                 </div>
                 <div style="flex:1; min-width:120px;">
-                    <label style="font-size:0.7rem; color:#666; font-weight:bold;">Heure de fin :</label>
+                    <label style="font-size: 0.75rem; color:#666; font-weight:bold;">Heure de fin :</label>
                     <input type="time" id="evt_end_time" onchange="updateEvtPendantCalculations()" style="width:100%; padding:6px; border-radius:4px; border:1px solid #ccc; font-size:0.8rem;">
                 </div>
             </div>
@@ -3058,8 +3281,8 @@ function addServiceToQuote(service) {
             <!-- Encadré résultat dynamique -->
             <div id="evt_pendant_result_box" style="display:none; background:#fff8e1; border:1px solid #ffc107; padding:10px 12px; border-radius:6px; font-size:0.75rem; color:#d35400; width:100%; box-sizing:border-box; line-height:1.4;"></div>
 
-            <p style="font-size:0.7rem; color:#666; margin:0; font-style:italic;">
-                ℹ️ Maintien de propreté (sanitaires, poubelles, verres) pendant votre soirée. ⚠️ <em>En cas de dépassement sur place, toute heure commencée supplémentaire sera facturée 12 €.</em>
+            <p style="font-size: 0.75rem; color:#666; margin:0; font-style:italic;">
+                ℹ️ Maintien de propreté (sanitaires, poubelles, verres) pendant votre soirée. ⚠️ <em>En cas de dépassement d'horaire sur place, toute heure supplémentaire commencée sera facturée ${TARIF_HEURE_SUPP_EVT} €.</em>
             </p>
         </div>
         `;
@@ -3276,6 +3499,13 @@ async function submitInteractiveForm() {
     try {
         const form = document.getElementById('interactiveForm');
         if (form.checkValidity()) {
+            if (!window.distanceVerifiee) {
+                const eligOk = await calculerEligibilite();
+                if (!eligOk) {
+                    document.getElementById('distanceResultMsg')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    return;
+                }
+            }
 
             if (activeServices.includes('vitrerie')) {
                 let totalVitres = 0;
@@ -3732,10 +3962,10 @@ async function submitInteractiveForm() {
                 'sep_fleurs_art': 'Fleurissement (Fleurs artificielles)',
                 'sep_fleurs_vrai': 'Fleurissement (Vraies fleurs)',
                 'sep_pots_acc': 'Nettoyage pots et accessoires plaque ect... supp.',
-                'sep_sub_4': 'Abonnement 4 interventions (69 €/mois)',
-                'sep_sub_6': 'Abonnement 6 interventions (59 €/mois)',
-                'sep_sub_12': 'Abonnement 12 interventions (89 €/mois)',
-                'sep_sub_24': 'Abonnement 24 interventions (119 €/mois)'
+                'sep_sub_4': `Forfait annuel 4 passages (${TARIFS_ABO_SEPULTURE.sep_sub_4} €/an)`,
+                'sep_sub_6': `Forfait annuel 6 passages (${TARIFS_ABO_SEPULTURE.sep_sub_6} €/an)`,
+                'sep_sub_12': `Forfait annuel 12 passages (${TARIFS_ABO_SEPULTURE.sep_sub_12} €/an)`,
+                'sep_sub_24': `Forfait annuel 24 passages (${TARIFS_ABO_SEPULTURE.sep_sub_24} €/an)`
             };
 
             for (let id in fixesIdsSep) {
@@ -3779,7 +4009,7 @@ async function submitInteractiveForm() {
                     recap += `  - Option Présence & Nettoyage PENDANT l'événement : Durée ${bd.totalHours.toFixed(2).replace(/\.00$/,'')}h (de ${startVal} à ${endVal})\n`;
                     if (bd.dayHours > 0) recap += `    • ${bd.dayHours.toFixed(2).replace(/\.00$/,'')}h Jour (06h-21h à 25€/h) = ${bd.dayCost.toFixed(2)} €\n`;
                     if (bd.nightHours > 0) recap += `    • ${bd.nightHours.toFixed(2).replace(/\.00$/,'')}h Nuit (21h-06h à 30€/h [+20%]) = ${bd.nightCost.toFixed(2)} €\n`;
-                    recap += `    ⚠️ Clause dépassement : +12 € par heure commencée supplémentaire si dépassement sur place.\n`;
+                    recap += `    ⚠️ Clause dépassement : +${TARIF_HEURE_SUPP_EVT} € par heure supplémentaire commencée en cas de dépassement sur place.\n`;
                 }
 
                 if (cbTerrasse) recap += `  - Option Nettoyage terrasse & extérieurs (70 €) : OUI\n`;
@@ -3909,12 +4139,19 @@ async function submitInteractiveForm() {
             }
 
             recap += `\n--- INFORMATIONS FINANCIÈRES ---\nBase de calcul initiale : ${window.originalTotalValue.toFixed(2)} €\n`;
-            if (window.fraisDeplacementBase > 0) {
+            if (window.adresseReconnueGeo) {
+                recap += `📍 Secteur identifié : ${window.adresseReconnueGeo}\n`;
+            }
+            if (window.horsZoneStandard) {
+                recap += `⚠️ HORS SECTEUR STANDARD (> 30 km autour de Toulouse) : Frais de déplacement non inclus dans le montant ci-dessous (chiffrage personnalisé sur devis).\n`;
+            } else if (window.fraisDeplacementBase > 0) {
                 if (window.fraisDeplacementKilometrique === 0) {
-                    recap += `🚗 Frais de route de ${window.fraisDeplacementBase.toFixed(2)} € TOTALEMENT OFFERTS (Estimation > 150 €)\n`;
+                    recap += `🚗 Forfait déplacement périphérie proche (${window.fraisDeplacementBase.toFixed(2)} €) TOTALEMENT OFFERT (dès ${SEUIL_OFFERT_PERIPHERIE} € de prestation)\n`;
                 } else {
-                    recap += `🚗 Frais de route ajoutés : +${window.fraisDeplacementKilometrique.toFixed(2)} € (Surcoût hors Agglomération)\n`;
+                    recap += `🚗 Forfait déplacement périphérie proche ajouté : +${window.fraisDeplacementKilometrique.toFixed(2)} €\n`;
                 }
+            } else {
+                recap += `🚗 Déplacement Toulouse & agglomération : OFFERT (0.00 €)\n`;
             }
             
             const isBlackFridayEmail = Array.isArray(window.evenementsActifs) && window.evenementsActifs.some(e => e.nom.includes('Black Friday'));
@@ -3959,16 +4196,21 @@ async function submitInteractiveForm() {
 
             if (conflict10) recap += `⚠️ Un cumul de deux offres à 10% a été détecté et bloqué conformément à la politique tarifaire.\n`;
             
-            let totalDiscountMontant = window.originalTotalValue - window.currentTotalValue;
-            if (totalDiscountMontant > 0 && window.originalTotalValue > 0) {
-                let pctTotalRounded = Math.round((totalDiscountMontant / window.originalTotalValue) * 100) || 0;
-                recap += `✅ TOTAL DES REMISES CUMULÉES EXTRAITES : ~${pctTotalRounded}%\n`;
+            let basePrestationsRemise = window.totalPrestationsBrut || window.originalTotalValue;
+            let totalDiscountMontant = window.totalDiscountMontant || (window.originalTotalValue - window.currentTotalValue);
+            if (totalDiscountMontant > 0 && basePrestationsRemise > 0) {
+                let pctTotalRounded = Math.round((totalDiscountMontant / basePrestationsRemise) * 100) || 0;
+                recap += `✅ TOTAL DES REMISES CUMULÉES SUR PRESTATIONS : ${pctTotalRounded}% (-${totalDiscountMontant.toFixed(2)} €)\n`;
             }
             
             recap += `Prix final proposé au client : ${prixFinalAEnvoyer}\n`;
             if (majorationAppliquee) recap += `⚠️ Le client a validé et accepté la majoration forfaitaire à 35,00 € car son panier initial était trop faible.\n`;
 
             let recapInterne = recap;
+            if (window.activeClientCode || window.activePromoCodeDevis) {
+                const codesSaisis = [window.activeClientCode, window.activePromoCodeDevis].filter(Boolean).join(' + ');
+                recapInterne += `\n🔒 SÉCURITÉ CODE PROMO : Code(s) [${codesSaisis}] validé(s) dans le navigateur — vérifier l'éligibilité et l'usage unique avant signature du devis.\n`;
+            }
             if (window.bureauxTimeData && window.bureauxTimeData.rawMinutes > 0) {
                 let ti = window.bureauxTimeData;
                 let ensInt = (ti.ensemblesEtagesInterne && ti.ensemblesEtagesInterne.length > 0) ? `\nEnsembles par étage : ${ti.ensemblesEtagesInterne.join(' ; ')}` : '';
@@ -4225,29 +4467,22 @@ function printFlyer() {
 
 function gererEtiquettesNouveautes() {
     const dateActuelle = getSimulatedDate();
-    const anneeEnCours = dateActuelle.getFullYear();
+    const dateLancementAout = new Date(ANNEE_LANCEMENT_SERVICES, 7, 15);
+    const dateLancementSept = new Date(ANNEE_LANCEMENT_SERVICES, 8, 1);
 
-    const badgesAout = document.querySelectorAll('.dynamic-badge');
-    if (badgesAout.length > 0) {
-        const dateLancementAout = new Date(anneeEnCours, 7, 15); 
-        badgesAout.forEach(badge => { 
-            badge.innerText = (dateActuelle >= dateLancementAout) ? "Nouveau service" : "Dispo le 15 Août"; 
-        });
-    }
+    document.querySelectorAll('.dynamic-badge').forEach(badge => {
+        badge.innerText = (dateActuelle >= dateLancementAout) ? "Nouveau service" : "Dispo le 15 Août";
+    });
 
-    const badgesSept = document.querySelectorAll('.dynamic-badge-sept');
-    if (badgesSept.length > 0) {
-        const dateLancementSept = new Date(anneeEnCours, 8, 1); 
-        badgesSept.forEach(badge => { 
-            if (dateActuelle >= dateLancementSept) {
-                badge.innerText = "Nouveau service";
-                badge.style.backgroundColor = ""; 
-            } else {
-                badge.innerText = "Dispo 1er septembre";
-                badge.style.backgroundColor = "var(--bleu)"; 
-            }
-        });
-    }
+    document.querySelectorAll('.dynamic-badge-sept').forEach(badge => {
+        if (dateActuelle >= dateLancementSept) {
+            badge.innerText = "Nouveau service";
+            badge.style.backgroundColor = "";
+        } else {
+            badge.innerText = "Dispo 1er septembre";
+            badge.style.backgroundColor = "var(--bleu)";
+        }
+    });
 }
 window.addEventListener('DOMContentLoaded', gererEtiquettesNouveautes);
 
@@ -4786,8 +5021,16 @@ function renderCart() {
         </div>`;
     });
 
-    // Frais de déplacement
-    if (window.fraisDeplacementBase > 0) {
+    // Frais de déplacement & Alerte Hors secteur
+    if (window.horsZoneStandard) {
+        html += `
+        <div style="background: #fadbd8; border: 2px dashed #c0392b; border-radius: 8px; padding: 12px; margin-bottom: 12px;">
+            <div style="font-weight: 800; color: #c0392b; margin-bottom: 5px; font-size: 0.95rem;">⚠️ Déplacement hors secteur standard</div>
+            <div style="font-size: 0.82rem; color: #922b21; line-height: 1.4;">
+                Votre commune se situe au-delà de ~30 km autour de Toulouse. Les frais de déplacement ne sont pas inclus dans ce total et feront l'objet d'un <strong>chiffrage personnalisé sur devis</strong>.
+            </div>
+        </div>`;
+    } else if (window.fraisDeplacementBase > 0) {
         let depPrice = window.fraisDeplacementBase;
         let depFinal = window.fraisDeplacementKilometrique;
         grandTotalNormal += depPrice;
@@ -4795,12 +5038,12 @@ function renderCart() {
         
         html += `
         <div style="background: #fff8e1; border: 1px dashed #e67e22; border-radius: 8px; padding: 12px; margin-bottom: 12px;">
-            <div style="font-weight: 800; color: #d35400; margin-bottom: 5px; font-size: 0.95rem;">🚗 Frais de déplacement</div>
+            <div style="font-weight: 800; color: #d35400; margin-bottom: 5px; font-size: 0.95rem;">🚗 Forfait déplacement (Périphérie proche)</div>
             <div style="display: flex; justify-content: space-between; font-size: 0.85rem; color: #555;">
-                <span>Prix kilométrique :</span>
+                <span>Forfait tout compris :</span>
                 <span style="${depFinal === 0 ? 'text-decoration: line-through;' : ''}">${depPrice.toFixed(2)} €</span>
             </div>
-            ${depFinal === 0 ? `<div style="font-size: 0.85rem; color: var(--vert); font-weight: bold; margin-top: 3px; text-align: right;">OFFERT (Estimation > 150€)</div>` : ''}
+            ${depFinal === 0 ? `<div style="font-size: 0.85rem; color: var(--vert); font-weight: bold; margin-top: 3px; text-align: right;">OFFERT (dès ${SEUIL_OFFERT_PERIPHERIE} € de prestation)</div>` : ''}
         </div>`;
     }
 
